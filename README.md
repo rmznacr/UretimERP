@@ -1,8 +1,50 @@
 # UretimERP — Manufacturing Resource Planning
 
-**Status: Milestone M8 in progress (M8A reporting and M8B reliability verified).** The ASP.NET Core 10 API, React/TypeScript web client, PostgreSQL Identity, Catalog, Manufacturing, Inventory, Production Orders, Procurement, Sales and Planning schemas, and CI are implemented.
+**Status: Milestone M8 locally verified; GitHub Actions execution pending a remote.** The ASP.NET Core 10 API, React/TypeScript web client, PostgreSQL Identity, Catalog, Manufacturing, Inventory, Production Orders, Procurement, Sales and Planning schemas, and CI are implemented.
 
 This portfolio project follows a small furniture factory from customer order through materials, production and delivery. The architecture is a modular monolith: one API, one PostgreSQL database and a separate web client. M1 established login and role enforcement; M2 added master data; M3 added versioned Bills of Materials; M4 added the stock ledger; M5 added production orders; M6 added purchase receipts and sales shipments; M7 calculates daily material needs and traceable proposals.
+
+## What it covers
+
+| Area | Working capability |
+| --- | --- |
+| Identity and catalog | Cookie login, Admin/Viewer roles, products, units, warehouses, suppliers and customers |
+| Manufacturing and inventory | Versioned immutable BOMs, append-only stock ledger, reservations, production order lifecycle |
+| Commercial flow | Purchase orders and receipts, sales allocation and shipment |
+| Planning and reporting | Dated MRP snapshots, source-linked proposals, dashboard, paged reports and safe CSV exports |
+
+The API uses ASP.NET Core 10, EF Core 10 and PostgreSQL 17; the client uses React 19, TypeScript and Vite. xUnit and Vitest cover the backend and client. The architecture keeps transactional writes in their owning modules and provides read-only reporting over existing tables:
+
+```mermaid
+flowchart LR
+    Web[React client] --> API[ASP.NET Core API]
+    API --> Identity[Identity]
+    API --> Catalog[Catalog]
+    API --> BOM[Manufacturing BOM]
+    API --> Inventory[Inventory ledger]
+    API --> Orders[Production / Procurement / Sales]
+    API --> Planning[MRP Planning]
+    API --> Reporting[Read-only Reporting]
+    Identity & Catalog & BOM & Inventory & Orders & Planning & Reporting --> DB[(PostgreSQL)]
+```
+
+## Screenshots
+
+These captures are from browser sessions with synthetic test accounts and data; they contain no production credentials or customer records.
+
+| Workflow | Capture |
+| --- | --- |
+| Stock posting and reservation | [Inventory](docs/m4-browser-verification.png) |
+| Completed production order | [Production](docs/m5-browser-verification.png) |
+| Purchase receipt | [Procurement](docs/m6-procurement-browser-verification.png) |
+| Allocated and shipped order | [Sales](docs/m6-browser-verification.png) |
+| Live reporting after isolated M8 workflow | [Dashboard](docs/m8-dashboard-browser-verification.png) |
+
+## Engineering choices and limits
+
+The stock ledger is append-only and its balances and reservations are updated in the same PostgreSQL transaction. Ordered locks and idempotency keys protect concurrent writes and retries. Released BOMs cannot be edited; production orders retain a BOM snapshot. MRP stores its source hash, dated buckets and recommendations without creating purchase or production orders. Reporting separates currency and unit totals and escapes spreadsheet formulas in CSV. See the [architecture](docs/ARCHITECTURE.md), [domain model](docs/DOMAIN_MODEL.md), [reporting ADR](docs/decisions/0011-m8-reporting-read-model.md), [security review](docs/M8_SECURITY_REVIEW.md) and [performance report](docs/M8_PERFORMANCE.md).
+
+This is a single-company demonstration, without accounting, returns, unit conversion or capacity scheduling. Production needs an operator-managed HTTPS origin, secret management, backups and deployment monitoring. Future work could add explicit returns, approved unit conversions and capacity-aware planning after separate domain decisions. No hosted release is published, and GitHub Actions remains unverified until a remote repository runs it.
 
 ## Requirements
 
@@ -153,13 +195,17 @@ The Overview page reads live PostgreSQL aggregates for sales, purchasing, invent
 
 Sales and purchase amounts are **ordered amounts**, grouped by currency. They are neither recognized revenue nor booked expense. Quantities are grouped by item base unit when aggregated. Date filters select the order date for sales/purchasing, creation date for production, movement time for stock entries and need date for recommendations. Current stock is not a historical as-of report. See [ADR-0011](docs/decisions/0011-m8-reporting-read-model.md).
 
-M8A verification on real PostgreSQL 17.11: 35 backend unit, 17 integration and 21 frontend component tests passed with no skips; backend/frontend builds and frontend lint passed. Integration fixtures now use a disposable database per test. Two full 16-test runs before the reporting test was added passed in different orders, leaving zero temporary databases. M8B security, audit, observability, performance and backup work, and M8C release work remain open in the [M8 checklist](docs/ROADMAP.md).
+M8A verification on real PostgreSQL 17.11: 35 backend unit, 17 integration and 21 frontend component tests passed with no skips; backend/frontend builds and frontend lint passed. Integration fixtures now use a disposable database per test. Two full 16-test runs before the reporting test was added passed in different orders, leaving zero temporary databases.
 
 ## M8 reliability and security (M8B)
 
 Product changes and BOM release now write append-only audit events with actor, UTC time, operation ID and source reference in the same transaction. The migrations are `20261023203603_AddItemAuditEvents` (Catalog) and `20261023203607_AddBomAuditEvents` (Manufacturing); apply them with the existing migration commands. Production enables HTTPS redirect, HSTS and Secure cookies. Set `Hosting__TrustedProxyIp` to the exact trusted reverse-proxy IP when TLS terminates upstream; serve UI and API from one HTTPS origin. Login has a 20/minute remote-IP limit in addition to account lockout. `/ready` reports PostgreSQL availability, while OpenAPI remains Development-only.
 
 Structured request logs contain correlation ID, normalized route, status and duration; EF command and MRP stage durations are exposed through .NET meters without recording SQL text or credentials. The [security review](docs/M8_SECURITY_REVIEW.md), [performance measurements](docs/M8_PERFORMANCE.md), [backup/restore procedure](docs/OPERATIONS.md) and [ADR-0012](docs/decisions/0012-m8-audit-and-telemetry.md) describe the evidence and limits. A 900-item/600-BOM real PostgreSQL scenario and isolated pg_dump/pg_restore check passed. See the M8 checklist for the final regression gate and M8C status.
+
+## Release preparation (M8C)
+
+The [CI workflow](.github/workflows/ci.yml) defines PR and `main` checks for .NET restore/build/tests against a PostgreSQL 17 service, NuGet and npm audits, frontend install/lint/build/component tests, and documentation checks. It is committed locally; no GitHub remote is configured, so no hosted Actions run has been verified. The local PostgreSQL end-to-end test creates raw and finished products, supplier and customer, releases a BOM, receives a purchase, reserves and completes production, allocates and ships a sale, plans a new demand, and checks dashboard/report aggregates plus ledger-to-balance reconciliation. Against a separate isolated database populated by the same test flow, the browser confirmed login, dashboard totals (2 sales orders, 1 purchase, 1 receipt, 1 shipment, 2 completed units) and both MRP recommendation rows. The complete business chain was exercised through HTTP integration tests; browser verification covered the final UI state. No `v1.0.0` tag is proposed until the hosted CI gate is observed.
 
 ## Repository layout
 

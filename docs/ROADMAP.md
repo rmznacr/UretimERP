@@ -12,7 +12,7 @@ Bu liste takvim taahhüdü değildir. Milestone yalnızca çalışan, test edilm
 | M5 | Done (real PostgreSQL and browser verification passed) | Üretim emri, malzeme sarfı, mamul teslim | Tam transaction, durum geçişi, sıfır çıktıda iptal ve rollback testleri |
 | M6 | Done (real PostgreSQL and browser verification passed) | Satış ve satın alma süreçleri | Sipariş, mal kabulü, tahsis ve sevkiyat akışı |
 | M7 | Done (real PostgreSQL verification passed) | MRP planlama | Günlük stok açığı, çok seviyeli BOM, satın alma/üretim önerileri ve kaynak izleri |
-| M8 | In progress (M8A verified) | Raporlar, audit, izleme, güvenlik ve demo release | Senaryo E2E, yük testi, risk raporu, GitHub release |
+| M8 | Locally verified; hosted CI pending | Raporlar, audit, izleme, güvenlik ve demo release hazırlığı | Senaryo E2E, performans testi, risk raporu, CI; GitHub release henüz yok |
 
 ## Milestone başına zorunlu kontrol
 - [ ] Hedef kapsam dışına çıkmadı, gereksinimler değiştiyse kayıt var
@@ -138,7 +138,7 @@ Tarayıcıdaki ilk plan denemesi, M6 `SalesApiTests` rollback testinin bilerek b
 
 M3 doğrulama notu: `20261023091401_InitialBom` ve `20261023092212_CatalogBomIntegrity` migration'ları izole test DB'sine uygulandı; EF model farkı yok. İlk migration koşusu FK parametre sırası nedeniyle, ilk BOM entegrasyon koşusu Draft satırlarının benzersiz pozisyon çakışması nedeniyle başarısız oldu; ikisi de düzeltildi, son tam test koşusu geçti. Tarayıcıda sentetik Admin ile ürün oluşturma/düzenleme ve iki tedarikçi bağlantısı, Viewer ile salt okunur erişim; ayrıca Archived alt sürümüne bağlı Released BOM'un 2 birim üretim için 14 kg toplam ihtiyacı görüldü. Docker bu makinede yok; testler gerçek yerel PostgreSQL 17.11 üzerinde yapıldı.
 
-## M8 checklist (2026-10-23, devam ediyor)
+## M8 checklist (2026-10-23; yerel kapılar geçti, GitHub Actions çalışması bekliyor)
 
 ### Ön kontrol ve M8A
 
@@ -158,8 +158,13 @@ M3 doğrulama notu: `20261023091401_InitialBom` ve `20261023092212_CatalogBomInt
 - [x] Tüm 11 migration temiz izole DB'de uygulandı; sekiz EF context modelinde bekleyen değişiklik yok. Ledger/rezervasyon ve MRP değişmezliği mevcut PostgreSQL regresyon testleriyle doğrulandı.
 - [x] pg_dump/pg_restore 17.11 yeni izole veritabanında doğrulandı; aynı hedefe tekrar restore reddedildi. [Operasyon belgesi](OPERATIONS.md).
 - [x] M8B kapısı: backend 35 birim + 19 gerçek PostgreSQL entegrasyon testi, frontend 21 component testi; build/lint ve 4 belge fixture testi geçti, skip 0.
-- [ ] GitHub Actions, Git/secret denetimi, tam tarayıcı E2E, portföy README ve son regresyon.
-- [ ] M8A/M8B/M8C anlamlı commit'leri ve temiz çalışma ağacı.
+- [x] PR ve `main` için PostgreSQL 17 service, .NET restore/build/test, frontend `npm ci`/audit/lint/build/test ve belge kontrolleri içeren tek CI workflow yazıldı. GitHub remote olmadığı için hosted çalışma **geçti sayılmadı**.
+- [x] Yedi yerel commit'in ağaçlarında `.env`, DB, build çıktısı, `node_modules` ve private key tarandı. Şifre/token eşleşmeleri yalnız Compose ortam değişkeni referansı ve frontend parametre adlarıydı; dört eski ekran görüntüsü sentetik veri açısından görsel olarak incelendi.
+- [x] İzole PostgreSQL HTTP E2E testi ham madde/ürün, tedarikçi/müşteri, Released BOM, satın alma/kabul, üretim rezervasyonu/çıktısı, satış tahsisi/sevkiyatı, yeni talep/MRP ve dashboard/altı raporu doğruladı. Her stok aşamasında ledger/bakiye ve rezervasyon eşitliği denetlendi.
+- [x] Ayrı tarayıcı test DB'sine aynı HTTP senaryosu uygulanarak Overview'da 2 satış, 1 satın alma, 1 kabul, 1 sevkiyat, 2 tamamlanan ürün ve iki MRP önerisi gerçek React ekranında görüldü. [Ekran görüntüsü](m8-dashboard-browser-verification.png). Tarayıcı giriş/rapor kontrolü yaptı; 14 iş adımının mutasyonları HTTP test istemcisiyle yürütüldü. Test DB temizlendi.
+- [x] Son yerel regresyon: backend restore/build 0 uyarı/hata, 35 birim + 20 gerçek PostgreSQL entegrasyon testi, skip 0; frontend `npm ci`/audit (0 açık)/lint/build + 21 component testi; belge doğrulaması + 4 fixture testi geçti. Açık Vite sürecinin kilitlediği `esbuild.exe` nedeniyle ilk `npm ci` başarısız oldu; Vite kapatılıp temiz kurulum ve tüm frontend testleri başarıyla tekrarlandı.
+- [x] M8A (`38266a7`), M8B (`852e498`) ve M8C değişiklikleri anlamlı commit'lere ayrıldı; çalışma ağacı temiz.
+- [ ] GitHub remote eklendikten sonra Actions'ın gerçek PR/`main` koşusunu doğrula; kullanıcı onayı olmadan push/release yapma. Hosted CI doğrulanmadan `v1.0.0` önerme.
 
 ## GitHub proje yönetimi önerisi
 - Issues: her vertical slice için iş kartı; acceptance criteria açık.

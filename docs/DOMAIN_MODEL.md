@@ -61,6 +61,7 @@
 37. Eksik yarı mamul miktarı sabit BOM revizyonuna göre alt seviyeye açılır; eldeki/planlı yarı mamul öncelikle netlenir. Satın alma ve üretim önerileri yalnız plan sonucudur, gerçek sipariş veya stok işlemi değildir. Her öneri kaynak talep yolları ve miktar katkılarını saklar.
 38. M8 Reporting yalnız mevcut modül tablolarını okur; yeni iş kaydı veya stok hareketi üretmez. Sipariş tutarları para birimine, toplu miktarlar birime göre gruplanır. Son MRP önerileri yalnız son kaydedilen planın sonucudur; depo bakiyesi anlık durumdur ve tarihsel bakiye olarak yorumlanmaz.
 39. Ürün oluşturma/güncelleme ve BOM yayınlama olayları kaynak kayıtla aynı transaction içinde audit satırı oluşturur. Audit satırları UUID işlem kimliği, UTC zaman, aktör ve kaynak referansı taşır; PostgreSQL update/delete tetikleyicisi geçmişi eklemeli tutar.
+40. M8 uçtan uca sentetik akışında satın alma kabulü ham madde `OnHand` miktarını artırır; üretim release aynı miktarı rezerve eder; sonuç kaydı sarfı ve mamul girişini atomik tamamlar; satış tahsisi mamulü rezerve eder ve sevkiyat onu tüketir. Her adımda `OnHand = SUM(StockEntry.QuantityDelta)` ve `OnHand >= Reserved >= 0` korunur. Sevk edilmiş talep yeni MRP planında açık talep sayılmaz; yeni Confirmed satış talebi satın alma ve üretim önerilerine kaynak olur.
 
 ## Durum akışları (başlangıç tasarımı)
 ```mermaid

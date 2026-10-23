@@ -1,6 +1,7 @@
-name: Application build and tests
+name: UretimERP CI
 on:
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read
@@ -27,7 +28,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: dotnet restore backend/UretimERP.slnx
+      - run: dotnet restore backend/UretimERP.slnx -p:NuGetAudit=true -p:NuGetAuditLevel=low -warnaserror:NU1901,NU1902,NU1903,NU1904
+      - run: dotnet list backend/UretimERP.slnx package --vulnerable --include-transitive
       - run: dotnet build backend/UretimERP.slnx --no-restore
       - run: dotnet test backend/UretimERP.slnx --no-build --no-restore
   frontend:
@@ -41,9 +43,17 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
         working-directory: frontend
+      - run: npm audit --audit-level=low
+        working-directory: frontend
       - run: npm run lint
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
       - run: npm run test
         working-directory: frontend
+  documentation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/validate_docs.py
+      - run: python3 -m unittest discover -s tests/spec -p 'test_*.py'
