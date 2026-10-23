@@ -81,7 +81,7 @@ M2 doğrulama notu: `20261022165938_InitialCatalog` migration'ı test veritaban�
 - [x] README, domain modeli ve ADR-0007 güncellendi
 - [x] Gerçek tarayıcıda izole DB üzerinde stok girişi (+2), rezervasyon (3) ve çıkış (-4) doğrulandı; son Available 6
 
-M4 doğrulama notu: Gerçek PostgreSQL 17.11, Docker gerektirmeyen geçici yerel sunucuda `127.0.0.1:55432` üzerinde çalıştı. Yalnızca yeni `uretimerp_m4_test` veritabanına migration ve sentetik test verileri yazıldı. 19 birim ve 7 gerçek PostgreSQL entegrasyon testi geçti, skip 0. Frontend lint/build ve 10 component testi geçti. Migration geçmişinde `20261023094506_InitialInventory` var, EF model farkı yok; ledger/bakiye mutabakat sorgusu 0 sapma buldu. İlk entegrasyon koşusunda rezervasyon olayının EF tarafından update izlenmesi hatası ve ilk frontend koşusunda miktar deseni hatası bulundu; ikisi düzeltilip tüm testler tekrar geçti. Gerçek tarayıcı ekran görüntüsü [m4-browser-verification.png](m4-browser-verification.png) dosyasında. Docker Desktop/Engine bu makinede yok; Compose testi yapılmadı.
+M4 doğrulama notu: Gerçek PostgreSQL 17.11, Docker gerektirmeyen geçici yerel sunucuda `127.0.0.1:55432` üzerinde çalıştı. Yalnızca yeni `uretimerp_m4_test` veritabanına migration ve sentetik test verileri yazıldı. 19 birim ve 7 gerçek PostgreSQL entegrasyon testi geçti, skip 0. Frontend lint/build ve 10 component testi geçti. Migration geçmişinde `20261023094506_InitialInventory` var, EF model farkı yok; ledger/bakiye mutabakat sorgusu 0 sapma buldu. İlk entegrasyon koşusunda rezervasyon olayının EF tarafından update izlenmesi hatası ve ilk frontend koşusunda miktar deseni hatası bulundu; ikisi düzeltilip tüm testler tekrar geçti. Gerçek tarayıcı ekran görüntüsü [m4-browser-verification.jpg](m4-browser-verification.jpg) dosyasında. Docker Desktop/Engine bu makinede yok; Compose testi yapılmadı.
 
 ## M5 checklist (2026-10-23)
 
@@ -98,7 +98,7 @@ M4 doğrulama notu: Gerçek PostgreSQL 17.11, Docker gerektirmeyen geçici yerel
 - [x] README, domain modeli, mimari, test stratejisi ve ADR-0008 güncellendi
 - [x] Geliştirme veritabanı değiştirilmedi; sırlar repo içine yazılmadı
 
-M5 doğrulama notu: Production Orders migration'ı izole test veritabanının EF geçmişinde mevcut; `has-pending-model-changes` model farkı bulmadı. PostgreSQL testleri yetersiz stokta atomik rezervasyon reddini, hedef depo hatasında tüm tüketim/girişin rollback'ini, eşzamanlı çıktı çakışmasını, tekrar denemede tek kayıt kalmasını, tam üretim ledger–bakiye mutabakatını ve sıfır çıktıda rezervasyon serbest bırakmayı içerir. Tarayıcı kanıtı [m5-browser-verification.png](m5-browser-verification.png) dosyasındadır. M5'te kısmi çıktıdan sonra iptal ve erken kapatma bilinçli kapsam sınırıdır. Docker Desktop/Engine yoktur; testler yerel gerçek PostgreSQL 17.11 sunucusunda çalışmıştır.
+M5 doğrulama notu: Production Orders migration'ı izole test veritabanının EF geçmişinde mevcut; `has-pending-model-changes` model farkı bulmadı. PostgreSQL testleri yetersiz stokta atomik rezervasyon reddini, hedef depo hatasında tüm tüketim/girişin rollback'ini, eşzamanlı çıktı çakışmasını, tekrar denemede tek kayıt kalmasını, tam üretim ledger–bakiye mutabakatını ve sıfır çıktıda rezervasyon serbest bırakmayı içerir. Tarayıcı kanıtı [m5-browser-verification.jpg](m5-browser-verification.jpg) dosyasındadır. M5'te kısmi çıktıdan sonra iptal ve erken kapatma bilinçli kapsam sınırıdır. Docker Desktop/Engine yoktur; testler yerel gerçek PostgreSQL 17.11 sunucusunda çalışmıştır.
 
 ## M6 checklist (2026-10-23)
 
@@ -110,7 +110,7 @@ M5 doğrulama notu: Production Orders migration'ı izole test veritabanının EF
 - [x] Stoksuz Confirmed talep, kısmi tahsis, siparişe özel rezervasyon, kısmi/tam sevkiyat, iptal/rezervasyon serbest bırakma ve geçmiş uygulandı
 - [x] Sales/Inventory ortak transaction, idempotency, eşzamanlı sevkiyat ve ikinci stok işleminde rollback gerçek PostgreSQL üzerinde doğrulandı
 - [x] Admin+CSRF yazma ve Viewer salt okuma; satın alma, müşteri ve satış React sayfaları gerçek API ile çalışıyor
-- [x] Gerçek tarayıcıda `PO-BROWSER-M6-001` [kabulü](m6-procurement-browser-verification.png) ve `SO-BROWSER-M6-001` [tahsis/sevkiyatı](m6-browser-verification.png) tamamlandı
+- [x] Gerçek tarayıcıda `PO-BROWSER-M6-001` [kabulü](m6-procurement-browser-verification.jpg) ve `SO-BROWSER-M6-001` [tahsis/sevkiyatı](m6-browser-verification.jpg) tamamlandı
 - [x] Backend build 0 uyarı/0 hata; M1–M6 regresyonunda 26 birim ve 14 gerçek PostgreSQL entegrasyon testi geçti, skip 0
 - [x] Frontend lint/build ve 17 component testi geçti; M0 belge doğrulaması ve 4 fixture testi geçti
 - [x] Procurement ve Sales EF modellerinde bekleyen migration farkı yok; ledger/rezervasyon-bakiye mutabakatında 0 sapma
@@ -161,7 +161,7 @@ M3 doğrulama notu: `20261023091401_InitialBom` ve `20261023092212_CatalogBomInt
 - [x] PR ve `main` için PostgreSQL 17 service, .NET restore/build/test, frontend `npm ci`/audit/lint/build/test ve belge kontrolleri içeren tek CI workflow yazıldı. GitHub remote olmadığı için hosted çalışma **geçti sayılmadı**.
 - [x] Yedi yerel commit'in ağaçlarında `.env`, DB, build çıktısı, `node_modules` ve private key tarandı. Şifre/token eşleşmeleri yalnız Compose ortam değişkeni referansı ve frontend parametre adlarıydı; dört eski ekran görüntüsü sentetik veri açısından görsel olarak incelendi.
 - [x] İzole PostgreSQL HTTP E2E testi ham madde/ürün, tedarikçi/müşteri, Released BOM, satın alma/kabul, üretim rezervasyonu/çıktısı, satış tahsisi/sevkiyatı, yeni talep/MRP ve dashboard/altı raporu doğruladı. Her stok aşamasında ledger/bakiye ve rezervasyon eşitliği denetlendi.
-- [x] Ayrı tarayıcı test DB'sine aynı HTTP senaryosu uygulanarak Overview'da 2 satış, 1 satın alma, 1 kabul, 1 sevkiyat, 2 tamamlanan ürün ve iki MRP önerisi gerçek React ekranında görüldü. [Ekran görüntüsü](m8-dashboard-browser-verification.png). Tarayıcı giriş/rapor kontrolü yaptı; 14 iş adımının mutasyonları HTTP test istemcisiyle yürütüldü. Test DB temizlendi.
+- [x] Ayrı tarayıcı test DB'sine aynı HTTP senaryosu uygulanarak Overview'da 2 satış, 1 satın alma, 1 kabul, 1 sevkiyat, 2 tamamlanan ürün ve iki MRP önerisi gerçek React ekranında görüldü. [Ekran görüntüsü](m8-dashboard-browser-verification.jpg). Tarayıcı giriş/rapor kontrolü yaptı; 14 iş adımının mutasyonları HTTP test istemcisiyle yürütüldü. Test DB temizlendi.
 - [x] Son yerel regresyon: backend restore/build 0 uyarı/hata, 35 birim + 20 gerçek PostgreSQL entegrasyon testi, skip 0; frontend `npm ci`/audit (0 açık)/lint/build + 21 component testi; belge doğrulaması + 4 fixture testi geçti. Açık Vite sürecinin kilitlediği `esbuild.exe` nedeniyle ilk `npm ci` başarısız oldu; Vite kapatılıp temiz kurulum ve tüm frontend testleri başarıyla tekrarlandı.
 - [x] M8A (`38266a7`), M8B (`852e498`) ve M8C değişiklikleri anlamlı commit'lere ayrıldı; çalışma ağacı temiz.
 - [ ] GitHub remote eklendikten sonra Actions'ın gerçek PR/`main` koşusunu doğrula; kullanıcı onayı olmadan push/release yapma. Hosted CI doğrulanmadan `v1.0.0` önerme.

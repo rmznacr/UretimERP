@@ -34,11 +34,11 @@ These captures are from browser sessions with synthetic test accounts and data; 
 
 | Workflow | Capture |
 | --- | --- |
-| Stock posting and reservation | [Inventory](docs/m4-browser-verification.png) |
-| Completed production order | [Production](docs/m5-browser-verification.png) |
-| Purchase receipt | [Procurement](docs/m6-procurement-browser-verification.png) |
-| Allocated and shipped order | [Sales](docs/m6-browser-verification.png) |
-| Live reporting after isolated M8 workflow | [Dashboard](docs/m8-dashboard-browser-verification.png) |
+| Stock posting and reservation | [Inventory](docs/m4-browser-verification.jpg) |
+| Completed production order | [Production](docs/m5-browser-verification.jpg) |
+| Purchase receipt | [Procurement](docs/m6-procurement-browser-verification.jpg) |
+| Allocated and shipped order | [Sales](docs/m6-browser-verification.jpg) |
+| Live reporting after isolated M8 workflow | [Dashboard](docs/m8-dashboard-browser-verification.jpg) |
 
 ## Engineering choices and limits
 
@@ -113,9 +113,9 @@ M3 verification on 2026-10-23 uses a separate `uretimerp_m3_test` database on th
 
 M4 verification on 2026-10-23 uses a new, isolated `uretimerp_m4_test` database on the same real PostgreSQL server. Identity, Catalog, Manufacturing and Inventory migrations were applied there. The development database was not used. Backend build passed with zero warnings/errors; 19 unit and 7 real PostgreSQL integration tests passed with no skips. Frontend lint/build and 10 component tests passed. Inventory tests cover signed postings, nonnegative balances, reservations, consumption and release, transfer rollback, concurrency, idempotent retries and append-only history. A real browser run posted +2, reserved 3 and issued 4, ending at 6 available. The ledger/balance reconciliation query found zero differences. See the [M4 checklist](docs/ROADMAP.md) and [ADR-0007](docs/decisions/0007-m4-inventory-ledger-and-concurrency.md) for the reconciliation SQL.
 
-M5 verification on 2026-10-23 used the isolated `uretimerp_m5_test` database on the same real PostgreSQL 17.11 server. The Production Orders migration `20261023100919_InitialProductionOrders` was applied there; the development database was not used. Backend tests passed: 22 unit and 9 PostgreSQL integration, no skips. Frontend lint/build and 12 component tests passed. A real browser completed `WO-BROWSER-M5-001` from Draft through Released and InProgress to Completed, reserving and consuming two materials and receiving one finished item. The module snapshots direct BOM lines, reserves all required materials on release, and posts consumption, output and order changes in one PostgreSQL transaction. A partial output prevents cancellation in M5. Product and BOM selection use server-side search and paging, without a first-100-record limit. The screenshot is [here](docs/m5-browser-verification.png); see the [M5 checklist](docs/ROADMAP.md) and [ADR-0008](docs/decisions/0008-m5-production-orders-and-atomic-posting.md).
+M5 verification on 2026-10-23 used the isolated `uretimerp_m5_test` database on the same real PostgreSQL 17.11 server. The Production Orders migration `20261023100919_InitialProductionOrders` was applied there; the development database was not used. Backend tests passed: 22 unit and 9 PostgreSQL integration, no skips. Frontend lint/build and 12 component tests passed. A real browser completed `WO-BROWSER-M5-001` from Draft through Released and InProgress to Completed, reserving and consuming two materials and receiving one finished item. The module snapshots direct BOM lines, reserves all required materials on release, and posts consumption, output and order changes in one PostgreSQL transaction. A partial output prevents cancellation in M5. Product and BOM selection use server-side search and paging, without a first-100-record limit. The screenshot is [here](docs/m5-browser-verification.jpg); see the [M5 checklist](docs/ROADMAP.md) and [ADR-0008](docs/decisions/0008-m5-production-orders-and-atomic-posting.md).
 
-M6 verification on 2026-10-23 used the separate `uretimerp_m6_test` database on the same real PostgreSQL 17.11 server. `20261023103440_InitialProcurement` and `20261023164216_InitialSales` were applied only there. The final backend and frontend results are recorded in the [M6 checklist](docs/ROADMAP.md). PostgreSQL tests cover partial and concurrent purchase receipts, sales allocation and concurrent shipment, idempotent retries, cancellation, and rollback across order and inventory contexts. A real browser completed `PO-BROWSER-M6-001` through [receipt](docs/m6-procurement-browser-verification.png) and `SO-BROWSER-M6-001` through [allocation and shipment](docs/m6-browser-verification.png). The development database was not modified. Docker Compose remains unverified because Docker Desktop/Engine is absent on this machine.
+M6 verification on 2026-10-23 used the separate `uretimerp_m6_test` database on the same real PostgreSQL 17.11 server. `20261023103440_InitialProcurement` and `20261023164216_InitialSales` were applied only there. The final backend and frontend results are recorded in the [M6 checklist](docs/ROADMAP.md). PostgreSQL tests cover partial and concurrent purchase receipts, sales allocation and concurrent shipment, idempotent retries, cancellation, and rollback across order and inventory contexts. A real browser completed `PO-BROWSER-M6-001` through [receipt](docs/m6-procurement-browser-verification.jpg) and `SO-BROWSER-M6-001` through [allocation and shipment](docs/m6-browser-verification.jpg). The development database was not modified. Docker Compose remains unverified because Docker Desktop/Engine is absent on this machine.
 
 The M0 document checks remain available:
 
