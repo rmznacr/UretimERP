@@ -23,6 +23,8 @@
     <ProjectReference Include="../../src/UretimERP.Modules.Manufacturing/UretimERP.Modules.Manufacturing.csproj" />
     <ProjectReference Include="../../src/UretimERP.Modules.Inventory/UretimERP.Modules.Inventory.csproj" />
     <ProjectReference Include="../../src/UretimERP.Modules.ProductionOrders/UretimERP.Modules.ProductionOrders.csproj" />
+    <ProjectReference Include="../../src/UretimERP.Modules.Procurement/UretimERP.Modules.Procurement.csproj" />
+    <ProjectReference Include="../../src/UretimERP.Modules.Sales/UretimERP.Modules.Sales.csproj" />
   </ItemGroup>
 
 </Project>

@@ -154,3 +154,67 @@ export async function productionPost(path: string, payload: object): Promise<Pro
   if (!response.ok) throw new Error(await readError(response))
   return response.json() as Promise<ProductionOrder>
 }
+
+export type PurchaseStatus = 'Draft' | 'Confirmed' | 'PartiallyReceived' | 'Received' | 'Cancelled'
+export type PurchaseOrder = { id: string; number: string; supplierId: string; supplierCode: string; supplierName: string;
+  orderDate: string; expectedDate: string | null; warehouseId: string; warehouseCode: string; currency: string;
+  totalAmount: string; status: PurchaseStatus; description: string | null;
+  lines: { id: string; position: number; itemId: string; sku: string; unitId: string; unitCode: string;
+    quantity: string; receivedQuantity: string; remainingQuantity: string; unitPrice: string; lineTotal: string }[];
+  events: { id: string; kind: string; occurredAtUtc: string; receiptReference: string | null; inventoryOperationIds: string[] }[] }
+
+export async function purchaseList(query: URLSearchParams): Promise<PageResult<PurchaseOrder>> {
+  const response = await fetch(`/api/purchase-orders/?${query}`, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<PageResult<PurchaseOrder>>
+}
+export async function purchaseGet(id: string): Promise<PurchaseOrder> {
+  const response = await fetch(`/api/purchase-orders/${encodeURIComponent(id)}`, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<PurchaseOrder>
+}
+export async function purchasePost(path: string, payload: object): Promise<PurchaseOrder> {
+  const response = await fetch(`/api/purchase-orders${path}`, { method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': await csrfToken() }, body: JSON.stringify(payload) })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<PurchaseOrder>
+}
+
+export type Customer = { id: string; code: string; companyName: string; contactName: string | null;
+  email: string | null; phone: string | null; isActive: boolean }
+export type SalesStatus = 'Draft' | 'Confirmed' | 'PartiallyShipped' | 'Shipped' | 'Cancelled'
+export type SalesOrder = { id: string; number: string; customerId: string; customerCode: string; customerName: string;
+  orderDate: string; expectedDate: string | null; warehouseId: string; warehouseCode: string; currency: string;
+  totalAmount: string; status: SalesStatus; description: string | null;
+  lines: { id: string; position: number; itemId: string; sku: string; unitId: string; unitCode: string;
+    quantity: string; allocatedQuantity: string; shippedQuantity: string; openDemand: string; remainingQuantity: string;
+    unitPrice: string; lineTotal: string; allocations: { id: string; inventoryReservationId: string; quantity: string; consumedQuantity: string; released: boolean }[] }[];
+  events: { id: string; kind: string; occurredAtUtc: string; shipmentReference: string | null; inventoryOperationIds: string[] }[] }
+
+export async function customerList(query: URLSearchParams): Promise<PageResult<Customer>> {
+  const response = await fetch(`/api/customers/?${query}`, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<PageResult<Customer>>
+}
+export async function customerSave(id: string | null, payload: object): Promise<Customer> {
+  const response = await fetch(`/api/customers/${id ?? ''}`, { method: id ? 'PUT' : 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': await csrfToken() }, body: JSON.stringify(payload) })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<Customer>
+}
+export async function salesList(query: URLSearchParams): Promise<PageResult<SalesOrder>> {
+  const response = await fetch(`/api/sales-orders/?${query}`, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<PageResult<SalesOrder>>
+}
+export async function salesGet(id: string): Promise<SalesOrder> {
+  const response = await fetch(`/api/sales-orders/${encodeURIComponent(id)}`, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<SalesOrder>
+}
+export async function salesPost(path: string, payload: object): Promise<SalesOrder> {
+  const response = await fetch(`/api/sales-orders${path}`, { method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': await csrfToken() }, body: JSON.stringify(payload) })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<SalesOrder>
+}

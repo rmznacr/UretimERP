@@ -5,7 +5,7 @@ import { bomList, catalogList, productionGet, productionList, productionPost,
 type PickerProps = { label: string; resource: CatalogResource | 'boms'; value: string; onChange: (id: string) => void;
   kind?: string; productId?: string; selectedLabel?: string }
 
-function SearchPicker({ label, resource, value, onChange, kind, productId, selectedLabel }: PickerProps) {
+export function SearchPicker({ label, resource, value, onChange, kind, productId, selectedLabel }: PickerProps) {
   const [term, setTerm] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)

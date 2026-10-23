@@ -29,8 +29,9 @@ test('viewer sees real product list and no create action', async () => {
   const sku = await screen.findByLabelText('SKU')
   expect(sku.matches(':disabled')).toBe(true)
   expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Sales' }))
-  expect(screen.getByText('Sales is not implemented yet')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Sales Orders' }))
+  expect(await screen.findByText('No sales orders found.')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'New sales order' })).toBeNull()
 })
 
 test('admin creates a warehouse with a CSRF token', async () => {

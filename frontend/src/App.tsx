@@ -4,9 +4,12 @@ import CatalogPage from './CatalogPage'
 import BomPage from './BomPage'
 import InventoryPage from './InventoryPage'
 import ProductionOrdersPage from './ProductionOrdersPage'
+import ProcurementPage from './ProcurementPage'
+import CustomersPage from './CustomersPage'
+import SalesOrdersPage from './SalesOrdersPage'
 import './style.css'
 
-const modules = ['Overview', 'Products', 'Units', 'Warehouses', 'Suppliers', 'Bills of Materials', 'Production Orders', 'Sales', 'Procurement', 'Inventory', 'Audit']
+const modules = ['Overview', 'Products', 'Units', 'Warehouses', 'Suppliers', 'Customers', 'Bills of Materials', 'Production Orders', 'Purchase Orders', 'Sales Orders', 'Inventory', 'Audit']
 const resources = { Products: 'items', Units: 'units', Warehouses: 'warehouses', Suppliers: 'suppliers' } as const
 
 export default function App() {
@@ -36,7 +39,7 @@ export default function App() {
   }
 
   if (loading) return <div className="loading">Checking session…</div>
-  if (!session) return <main className="sign-in"><div className="brand"><span className="brand-mark">U</span><span>UretimERP</span></div><section className="login-card"><p className="eyebrow">WORKSPACE ACCESS</p><h1>Welcome back</h1><p className="muted">Sign in to your manufacturing workspace.</p><form onSubmit={submit}><label>Email address<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} /></label><label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label>{error && <p role="alert" className="error">{error}</p>}<button disabled={busy} type="submit">{busy ? 'Signing in…' : 'Sign in'}</button></form></section><p className="footnote">Milestone 5 · Production Order Management</p></main>
+  if (!session) return <main className="sign-in"><div className="brand"><span className="brand-mark">U</span><span>UretimERP</span></div><section className="login-card"><p className="eyebrow">WORKSPACE ACCESS</p><h1>Welcome back</h1><p className="muted">Sign in to your manufacturing workspace.</p><form onSubmit={submit}><label>Email address<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} /></label><label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label>{error && <p role="alert" className="error">{error}</p>}<button disabled={busy} type="submit">{busy ? 'Signing in…' : 'Sign in'}</button></form></section><p className="footnote">Milestone 6 · Procurement &amp; Sales</p></main>
 
   const resource = resources[page as keyof typeof resources]
   return <div className="workspace">
@@ -46,7 +49,7 @@ export default function App() {
       <div className="sidebar-bottom"><div className="avatar">{session.email.charAt(0).toUpperCase()}</div>
         <div className="account"><strong>{session.email}</strong><span>{session.roles.join(', ')}</span></div></div></aside>
     <main className="content"><header><span>Workspace / {page}</span><button className="sign-out" onClick={signOut}>Sign out</button></header>
-      <div className="content-inner">{resource ? <CatalogPage key={resource} resource={resource} canWrite={session.roles.includes('Admin')} /> : page === 'Bills of Materials' ? <BomPage canWrite={session.roles.includes('Admin')} /> : page === 'Production Orders' ? <ProductionOrdersPage canWrite={session.roles.includes('Admin')} /> : page === 'Inventory' ? <InventoryPage canWrite={session.roles.includes('Admin')} /> : <>
+      <div className="content-inner">{resource ? <CatalogPage key={resource} resource={resource} canWrite={session.roles.includes('Admin')} /> : page === 'Customers' ? <CustomersPage canWrite={session.roles.includes('Admin')} /> : page === 'Bills of Materials' ? <BomPage canWrite={session.roles.includes('Admin')} /> : page === 'Production Orders' ? <ProductionOrdersPage canWrite={session.roles.includes('Admin')} /> : page === 'Purchase Orders' ? <ProcurementPage canWrite={session.roles.includes('Admin')} /> : page === 'Sales Orders' ? <SalesOrdersPage canWrite={session.roles.includes('Admin')} /> : page === 'Inventory' ? <InventoryPage canWrite={session.roles.includes('Admin')} /> : <>
         <p className="eyebrow">{page === 'Overview' ? 'WORKSPACE' : 'PLANNED MODULE'}</p><h1>{page}</h1>
         <section className="empty-state"><div className="empty-icon">◇</div>
           <h2>{page === 'Overview' ? 'Your workspace is ready' : `${page} is not implemented yet`}</h2>

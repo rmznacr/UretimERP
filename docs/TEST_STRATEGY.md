@@ -60,3 +60,10 @@ npm --prefix frontend run test
 - Birim testleri iş emri numarası, pozitif miktar ve altı ondalık kümülatif BOM ölçekleme kurallarını kapsar.
 - İzole gerçek PostgreSQL testleri Released BOM şartını, BOM snapshot'ını, yetersiz stokta tüm rezervasyonların rollback'ini, tekrar release/output isteklerini, sıralı kısmi üretimi, eşzamanlı sonuç çakışmasını, stok ledger/bakiye mutabakatını, hedef depo hatasında atomik rollback'i, iptal ve Admin/Viewer/CSRF davranışını kapsar.
 - Frontend testleri Viewer okuma ve Admin CSRF/idempotent tekrar deneme akışını kapsar. Tarayıcı doğrulaması, component testinden ayrı raporlanır.
+
+## M6 Procurement ve Sales doğrulaması
+
+- M6A kapısı: Procurement migration, birim ve gerçek PostgreSQL testleri geçtikten sonra Sales geliştirmesi başlatılır.
+- Procurement testleri tedarikçi/ürün doğrulaması, kısmi/tam kabul, aşım reddi, tekrar istek, atomik çok satırlı rollback, eşzamanlı kabul, ledger mutabakatı, Admin/Viewer ve CSRF davranışını kapsar.
+- Sales testleri müşteri kodu, stoksuz talep, kısmi tahsis, yetersiz stok, siparişe özgü rezervasyon, kısmi/tam sevkiyat, idempotency, eşzamanlı sevkiyat, iptal/serbest bırakma ve ikinci stok işleminde atomik rollback'i kapsar.
+- Tarayıcıda gerçek API ve izole PostgreSQL ile bir mal kabul ve bir sevkiyat ayrı doğrulanır. Frontend fixture testleri gerçek veritabanı kanıtı olarak sayılmaz.

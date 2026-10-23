@@ -7,6 +7,8 @@
     <Project Path="src/UretimERP.Modules.Manufacturing/UretimERP.Modules.Manufacturing.csproj" />
     <Project Path="src/UretimERP.Modules.Inventory/UretimERP.Modules.Inventory.csproj" />
     <Project Path="src/UretimERP.Modules.ProductionOrders/UretimERP.Modules.ProductionOrders.csproj" />
+    <Project Path="src/UretimERP.Modules.Procurement/UretimERP.Modules.Procurement.csproj" />
+    <Project Path="src/UretimERP.Modules.Sales/UretimERP.Modules.Sales.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/UretimERP.IntegrationTests/UretimERP.IntegrationTests.csproj" />

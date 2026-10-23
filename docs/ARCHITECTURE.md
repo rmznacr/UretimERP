@@ -27,8 +27,8 @@ flowchart TB
 | --- | --- | --- |
 | Identity | kullanıcı, oturum, roller, haklar | users, roles, grants |
 | Catalog | ürünler, birimler, depolar, tedarikçi ana kayıtları | items, units, warehouses, suppliers, item-supplier links |
-| Sales | sipariş ve satırları | sales orders, lines |
-| Procurement | satın alma talebi ve mal kabulü (sonraki milestone) | requisitions, purchases, receipts |
+| Sales | müşteri, satış siparişi, tahsis ve sevkiyat | customers, orders, lines, allocations, events |
+| Procurement | tedarik siparişi ve mal kabul | orders, lines, events |
 | Manufacturing | BOM sürümü, operasyon, üretim emri | bom revisions, work orders, completions |
 | Inventory | stok ledger, rezervasyon, transfer | stock entries, reservations |
 | Audit | iş aksiyonları ve aktör kayıtları | audit entries |
@@ -75,3 +75,5 @@ M3'te Manufacturing kendi `BomDbContext` ve `manufacturing` şemasına sahiptir.
 M4'te Inventory kendi `InventoryDbContext` ve `inventory` şemasına sahiptir. Catalog'dan yalnız `ICatalogLookup` aracılığıyla ürün, birim ve depo okur; Catalog tablolarına yazmaz. Migration'da Catalog foreign key'leri, ledger değişmezlik trigger'ları ve stok geçmişi olan ürünün temel birimini koruyan trigger vardır. `Balances` projeksiyonu, `Entries` defteri ve rezervasyon olayları tek transaction içinde güncellenir. Kilit, mutabakat, rezervasyon ve idempotency kararları [ADR-0007](decisions/0007-m4-inventory-ledger-and-concurrency.md) ile açıklanır.
 
 M5'te Production Orders ayrı `ProductionOrderDbContext` ve `production` şemasına sahiptir. Manufacturing'den Released BOM okur, doğrudan bileşenleri snapshot olarak saklar ve Inventory uygulama sözleşmeleri aracılığıyla rezervasyon/tüketim/mamul girişini yapar. İki DbContext aynı PostgreSQL bağlantısı ve transaction'ını paylaşır; emir, rezervasyon, ledger ve bakiye birlikte commit edilir. Emir/idempotency advisory lock'ları ve sıralı stok kilitleri eşzamanlılığı yönetir. [ADR-0008](decisions/0008-m5-production-orders-and-atomic-posting.md) kapsamı ve kısmi çıktı sınırını açıklar.
+
+M6'da Procurement ve Sales ayrı `ProcurementDbContext`/`SalesDbContext` ve `procurement`/`sales` şemalarına sahiptir. Catalog verisini okuma sözleşmesiyle kullanırlar; stok yazmaları Inventory uygulama sözleşmelerinden geçer. Sipariş DbContext'i Inventory DbContext'inin açtığı PostgreSQL bağlantısı ve transaction'ına katılır. Mal kabul veya sevkiyatın bütün stok hareketleri ve sipariş olayları birlikte commit edilir. Sipariş/anahtar advisory lock'ları ve Inventory'nin sıralı bakiye kilitleri eşzamanlılığı yönetir. Ayrıntılar [ADR-0009](decisions/0009-m6-procurement-sales.md) içindedir.

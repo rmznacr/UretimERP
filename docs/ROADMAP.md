@@ -100,6 +100,24 @@ M4 doğrulama notu: Gerçek PostgreSQL 17.11, Docker gerektirmeyen geçici yerel
 
 M5 doğrulama notu: Production Orders migration'ı izole test veritabanının EF geçmişinde mevcut; `has-pending-model-changes` model farkı bulmadı. PostgreSQL testleri yetersiz stokta atomik rezervasyon reddini, hedef depo hatasında tüm tüketim/girişin rollback'ini, eşzamanlı çıktı çakışmasını, tekrar denemede tek kayıt kalmasını, tam üretim ledger–bakiye mutabakatını ve sıfır çıktıda rezervasyon serbest bırakmayı içerir. Tarayıcı kanıtı [m5-browser-verification.png](m5-browser-verification.png) dosyasındadır. M5'te kısmi çıktıdan sonra iptal ve erken kapatma bilinçli kapsam sınırıdır. Docker Desktop/Engine yoktur; testler yerel gerçek PostgreSQL 17.11 sunucusunda çalışmıştır.
 
+## M6 checklist (2026-10-23)
+
+- [x] M5 `ab4228f69b731772fc8a5f3daa99a75363d14c37` commit'i ve temiz başlangıç doğrulandı; GitHub remote yok, push yapılmadı
+- [x] M6A Procurement ayrı `procurement` şeması ve `20261023103440_InitialProcurement` migration'ı ile uygulandı; M6A birim, frontend ve gerçek PostgreSQL entegrasyon testleri geçtikten sonra M6B'ye başlandı
+- [x] Tedarikçi–ürün bağı, tek para birimi, fiyat/toplam, Draft/Confirmed/PartiallyReceived/Received/Cancelled, kısmi kabul ve geçmiş uygulandı
+- [x] Mal kabulü ve Inventory Receipt aynı PostgreSQL transaction'ında; tekrar anahtarı, benzersiz referans, miktar aşımı, eşzamanlılık ve çok satırlı rollback test edildi
+- [x] M6B Sales ayrı `sales` şeması ve `20261023164216_InitialSales` migration'ı ile uygulandı; Customer kodu/iletişim/aktiflik ve FinishedProduct siparişleri eklendi
+- [x] Stoksuz Confirmed talep, kısmi tahsis, siparişe özel rezervasyon, kısmi/tam sevkiyat, iptal/rezervasyon serbest bırakma ve geçmiş uygulandı
+- [x] Sales/Inventory ortak transaction, idempotency, eşzamanlı sevkiyat ve ikinci stok işleminde rollback gerçek PostgreSQL üzerinde doğrulandı
+- [x] Admin+CSRF yazma ve Viewer salt okuma; satın alma, müşteri ve satış React sayfaları gerçek API ile çalışıyor
+- [x] Gerçek tarayıcıda `PO-BROWSER-M6-001` [kabulü](m6-procurement-browser-verification.png) ve `SO-BROWSER-M6-001` [tahsis/sevkiyatı](m6-browser-verification.png) tamamlandı
+- [x] Backend build 0 uyarı/0 hata; M1–M6 regresyonunda 26 birim ve 14 gerçek PostgreSQL entegrasyon testi geçti, skip 0
+- [x] Frontend lint/build ve 17 component testi geçti; M0 belge doğrulaması ve 4 fixture testi geçti
+- [x] Procurement ve Sales EF modellerinde bekleyen migration farkı yok; ledger/rezervasyon-bakiye mutabakatında 0 sapma
+- [x] README, domain, mimari, test stratejisi ve ADR-0009 güncellendi; geliştirme veritabanına yazılmadı, sırlar repo dışında
+
+M6 kapsam sınırı: Kısmi mal kabul veya kısmi sevkiyattan sonra iptal/iade, fatura, ödeme, kur/vergi dönüşümü ve otomatik MRP bu aşamada yoktur. Docker Desktop/Engine bu makinede bulunmadığından Compose yolu ayrıca doğrulanmadı; bütün PostgreSQL testleri gerçek yerel PostgreSQL 17.11 sunucusunda ayrı `uretimerp_m6_test` veritabanında yapıldı.
+
 M3 doğrulama notu: `20261023091401_InitialBom` ve `20261023092212_CatalogBomIntegrity` migration'ları izole test DB'sine uygulandı; EF model farkı yok. İlk migration koşusu FK parametre sırası nedeniyle, ilk BOM entegrasyon koşusu Draft satırlarının benzersiz pozisyon çakışması nedeniyle başarısız oldu; ikisi de düzeltildi, son tam test koşusu geçti. Tarayıcıda sentetik Admin ile ürün oluşturma/düzenleme ve iki tedarikçi bağlantısı, Viewer ile salt okunur erişim; ayrıca Archived alt sürümüne bağlı Released BOM'un 2 birim üretim için 14 kg toplam ihtiyacı görüldü. Docker bu makinede yok; testler gerçek yerel PostgreSQL 17.11 üzerinde yapıldı.
 
 ## GitHub proje yönetimi önerisi

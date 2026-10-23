@@ -9,6 +9,8 @@ using UretimERP.Modules.Catalog;
 using UretimERP.Modules.Manufacturing;
 using UretimERP.Modules.Inventory;
 using UretimERP.Modules.ProductionOrders;
+using UretimERP.Modules.Procurement;
+using UretimERP.Modules.Sales;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("Postgres")
@@ -19,6 +21,8 @@ builder.Services.AddCatalogModule(connectionString);
 builder.Services.AddBomModule(connectionString);
 builder.Services.AddInventoryModule(connectionString);
 builder.Services.AddProductionOrderModule(connectionString);
+builder.Services.AddProcurementModule(connectionString);
+builder.Services.AddSalesModule(connectionString);
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddIdentity<AppUser, IdentityRole<Guid>>(options =>
 {
@@ -98,6 +102,8 @@ app.MapCatalogModule();
 app.MapBomModule();
 app.MapInventoryModule();
 app.MapProductionOrderModule();
+app.MapProcurementModule();
+app.MapSalesModule();
 
 await IdentitySetup.InitializeAsync(app.Services, app.Environment, app.Configuration);
 if (app.Environment.IsDevelopment())
@@ -107,6 +113,8 @@ if (app.Environment.IsDevelopment())
     await scope.ServiceProvider.GetRequiredService<BomDbContext>().Database.MigrateAsync();
     await scope.ServiceProvider.GetRequiredService<InventoryDbContext>().Database.MigrateAsync();
     await scope.ServiceProvider.GetRequiredService<ProductionOrderDbContext>().Database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<ProcurementDbContext>().Database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<SalesDbContext>().Database.MigrateAsync();
 }
 app.Run();
 

@@ -8,7 +8,9 @@
 - **ItemSupplier**: ürün ve tedarikçi arasında çoktan çoğa bağ; aynı çift yalnızca bir kez kaydedilir.
 - **Bom**: Üretilen aktif FinishedProduct/SemiFinished ürün, reçete kodu, versiyon, baz miktar/birim, Draft/Released/Archived durum, varsayılanlık, revision token ve UTC zamanları.
 - **BomLine**: Bileşen ürün, pozisyon, baz miktar başına pozitif tüketim ve bileşenin temel birimi; yarı mamul için belirli Released alt BOM ID'si isteğe bağlıdır.
-- **SalesOrder**: Sipariş sahibi, sipariş satırları ve durum.
+- **Customer**: benzersiz kod, firma/iletişim bilgileri ve aktiflik; ilişkili siparişler için hard delete yok.
+- **PurchaseOrder / PurchaseLine / PurchaseEvent**: tedarikçi, hedef depo, tek para birimi, `decimal` fiyat, değişmez kalem snapshot'ı ve eklemeli kabul geçmişi; kabul miktarı ve kalan miktar satırda izlenir.
+- **SalesOrder / SalesLine / SalesAllocation / SalesEvent**: müşteri ve kaynak depo snapshot'ı, FinishedProduct talebi, siparişe ait Inventory rezervasyon bağlantısı, sevk edilen/kalan miktar ve eklemeli olay geçmişi.
 - **ProductionOrder**: benzersiz iş emri numarası, üretilen ürün, sabit BOM ID/versiyon/baz miktar, hedef/üretilen/kalan miktar, kaynak/hedef depo, planlanan ve gerçekleşen UTC zamanlar, durum, açıklama ve oluşturan kullanıcı.
 - **ProductionMaterial / ProductionReservation / ProductionEvent**: doğrudan BOM satırlarının değişmez miktar/birim snapshot'ı, emre ait Inventory rezervasyon bağı ve eklemeli durum/çıktı/idempotency geçmişi.
 - **InventoryOperation**: benzersiz idempotency anahtarı, istek özeti, aktör, UTC zaman ve işlem sonucu; transferin iki ayağını ve karşı hareketi gruplar.
@@ -46,6 +48,12 @@
 24. Release tüm bileşenleri tek PostgreSQL transaction'ında rezerve eder. Çıktı kaydı kendi rezervasyonlarını tüketir, mamulü hedef depoya alır ve emri aynı transaction'da günceller. Başarısızlık tüm etkileri geri alır.
 25. Kısmi sonuçların bileşen tüketimi, altı ondalıkta yuvarlanmış kümülatif ihtiyaç farkıdır. Toplam üretim planı aşamaz; tekrar gönderilen idempotent işlem ikinci kez stok değiştirmez.
 26. Üretim başlamadan veya sıfır çıktı varken iptal kalan rezervasyonu serbest bırakır. Kısmi çıktı sonrası iptal ve erken kapanış M5 kapsamında yasaktır.
+27. M6 satın alma siparişi `Draft → Confirmed → PartiallyReceived → Received` akar; hiç kabul yoksa Draft/Confirmed iptal edilebilir. Kısmi kabul sonrası iptal/iade reddedilir.
+28. Satın alma kabulü sipariş satırındaki kalan miktarı aşamaz. Kabulün her satırı Inventory Receipt oluşturur; tüm satırlar, olay kaydı ve stok bakiyeleri tek PostgreSQL transaction'ında commit edilir.
+29. M6 satış siparişi yalnız aktif FinishedProduct ve temel birim kullanır. `Draft → Confirmed → PartiallyShipped → Shipped` akar; stok olmadan Confirmed olabilir. Açık talep satır miktarı eksi tahsis edilen toplam miktardır.
+30. Satış tahsisi kendi `SO:` kaynak referanslı Inventory rezervasyonuna bağlıdır. Sevkiyat yalnız siparişin kendi tahsislerini tüketir; genel Inventory API'si bu rezervasyonları tüketemez/serbest bırakamaz.
+31. Sevkiyat ve sipariş güncellemesi tek transaction'ında yürür. Tekrar istekte aynı anahtar/aynı payload önceki sonucu döndürür; aynı anahtar/farklı payload veya tekrar sevk referansı 409'dur. Eşzamanlı istekler sipariş ve stok kilitleriyle sınırlanır.
+32. Hiç sevkiyat yapılmamış satış siparişi iptal edilince kendi tahsisleri serbest kalır. Kısmi sevkiyattan sonra iptal, iade ve erken kapatma M6 dışında tutulur.
 
 ## Durum akışları (başlangıç tasarımı)
 ```mermaid

@@ -1,8 +1,8 @@
 # UretimERP — Manufacturing Resource Planning
 
-**Status: Milestone M5 production order management.** The ASP.NET Core 10 API, React/TypeScript web client, PostgreSQL Identity, Catalog, Manufacturing, Inventory and Production Orders schemas, and CI are implemented.
+**Status: Milestone M6 procurement and sales.** The ASP.NET Core 10 API, React/TypeScript web client, PostgreSQL Identity, Catalog, Manufacturing, Inventory, Production Orders, Procurement and Sales schemas, and CI are implemented.
 
-This portfolio project follows a small furniture factory from customer order through materials, production and delivery. The architecture is a modular monolith: one API, one PostgreSQL database and a separate web client. M1 established login and role enforcement; M2 added master data; M3 added versioned Bills of Materials; M4 added the stock ledger; M5 adds production orders with reserved material and atomic output posting.
+This portfolio project follows a small furniture factory from customer order through materials, production and delivery. The architecture is a modular monolith: one API, one PostgreSQL database and a separate web client. M1 established login and role enforcement; M2 added master data; M3 added versioned Bills of Materials; M4 added the stock ledger; M5 added production orders; M6 adds purchase receipts and sales shipments through that ledger.
 
 ## Requirements
 
@@ -34,7 +34,7 @@ This portfolio project follows a small furniture factory from customer order thr
    dotnet run --project backend/src/UretimERP.Api --launch-profile http
    ```
 
-   Development startup applies the committed Identity, Catalog, Manufacturing, Inventory and Production Orders migrations, creates Admin and Viewer roles, and creates the first Admin only when no users exist. Set `Bootstrap__Enabled=false` after the first start. The API listens at `http://127.0.0.1:5068`.
+   Development startup applies the committed Identity, Catalog, Manufacturing, Inventory, Production Orders, Procurement and Sales migrations, creates Admin and Viewer roles, and creates the first Admin only when no users exist. Set `Bootstrap__Enabled=false` after the first start. The API listens at `http://127.0.0.1:5068`.
 
 3. In a second PowerShell terminal, run the web client:
 
@@ -73,6 +73,8 @@ M4 verification on 2026-10-23 uses a new, isolated `uretimerp_m4_test` database 
 
 M5 verification on 2026-10-23 used the isolated `uretimerp_m5_test` database on the same real PostgreSQL 17.11 server. The Production Orders migration `20261023100919_InitialProductionOrders` was applied there; the development database was not used. Backend tests passed: 22 unit and 9 PostgreSQL integration, no skips. Frontend lint/build and 12 component tests passed. A real browser completed `WO-BROWSER-M5-001` from Draft through Released and InProgress to Completed, reserving and consuming two materials and receiving one finished item. The module snapshots direct BOM lines, reserves all required materials on release, and posts consumption, output and order changes in one PostgreSQL transaction. A partial output prevents cancellation in M5. Product and BOM selection use server-side search and paging, without a first-100-record limit. The screenshot is [here](docs/m5-browser-verification.png); see the [M5 checklist](docs/ROADMAP.md) and [ADR-0008](docs/decisions/0008-m5-production-orders-and-atomic-posting.md).
 
+M6 verification on 2026-10-23 used the separate `uretimerp_m6_test` database on the same real PostgreSQL 17.11 server. `20261023103440_InitialProcurement` and `20261023164216_InitialSales` were applied only there. The final backend and frontend results are recorded in the [M6 checklist](docs/ROADMAP.md). PostgreSQL tests cover partial and concurrent purchase receipts, sales allocation and concurrent shipment, idempotent retries, cancellation, and rollback across order and inventory contexts. A real browser completed `PO-BROWSER-M6-001` through [receipt](docs/m6-procurement-browser-verification.png) and `SO-BROWSER-M6-001` through [allocation and shipment](docs/m6-browser-verification.png). The development database was not modified. Docker Compose remains unverified because Docker Desktop/Engine is absent on this machine.
+
 The M0 document checks remain available:
 
 ```powershell
@@ -108,8 +110,14 @@ python -m unittest discover -s tests/spec -p 'test_*.py'
 | `GET /api/production-orders/`, `/{id}` | Authenticated paginated list/detail, with optional `status`, `productId` and `search` |
 | `POST /api/production-orders/` | Admin-only Draft creation with released BOM snapshot, CSRF and idempotency key |
 | `POST /api/production-orders/{id}/release`, `/start`, `/output`, `/cancel` | Admin-only transitions; each requires CSRF and an idempotency key; output also requires `quantity` |
+| `GET /api/purchase-orders/`, `/{id}` | Authenticated purchase list/detail; optional `status`, `supplierId`, `search`, paging |
+| `POST /api/purchase-orders/`, `/{id}/confirm`, `/{id}/receive`, `/{id}/cancel` | Admin-only purchase lifecycle; CSRF and idempotency key required; receipt requires unique `reference` and line quantities |
+| `GET /api/customers/`, `/{id}` | Authenticated customer list/detail; optional `search`, `active`, paging |
+| `POST /api/customers/`, `PUT /api/customers/{id}` | Admin-only customer create/update; CSRF required |
+| `GET /api/sales-orders/`, `/{id}` | Authenticated sales list/detail; optional `status`, `customerId`, `search`, paging |
+| `POST /api/sales-orders/`, `/{id}/confirm`, `/{id}/allocate`, `/{id}/ship`, `/{id}/cancel` | Admin-only sales lifecycle; CSRF and idempotency key required; shipment requires unique `reference` and line quantities |
 
-Error responses use Problem Details. Invalid credentials return 401, missing/invalid CSRF returns 400, missing session returns 401 and missing Admin role returns 403. Auth uses an HTTP-only cookie; no tokens are stored in frontend localStorage. The browser uses one Vite origin during development, so CORS is disabled. Production needs one HTTPS origin for UI and API, and Identity, Catalog, Manufacturing, Inventory and Production Orders migrations must be applied explicitly with the EF tool before starting the API. See [ADR-0004](docs/decisions/0004-m1-cookie-auth.md).
+Error responses use Problem Details. Invalid credentials return 401, missing/invalid CSRF returns 400, missing session returns 401 and missing Admin role returns 403. Auth uses an HTTP-only cookie; no tokens are stored in frontend localStorage. The browser uses one Vite origin during development, so CORS is disabled. Production needs one HTTPS origin for UI and API, and all module migrations must be applied explicitly with the EF tool before starting the API. See [ADR-0004](docs/decisions/0004-m1-cookie-auth.md).
 
 Catalog writes validate codes, names, types, units and supplier references. Duplicate codes/SKUs return 409; invalid fields return validation Problem Details (400). Codes are normalized to uppercase. List responses contain `items`, `total`, `page` and `pageSize` (default 20, maximum 100). Catalog records have no hard-delete endpoint. The Admin UI supports create/edit; Viewer can browse and inspect details. See [ADR-0005](docs/decisions/0005-m2-catalog-master-data.md).
 
@@ -125,12 +133,15 @@ dotnet tool run dotnet-ef database update --project src/UretimERP.Modules.Identi
 dotnet tool run dotnet-ef database update --context CatalogDbContext --project src/UretimERP.Modules.Catalog --startup-project src/UretimERP.Api
 dotnet tool run dotnet-ef database update --context BomDbContext --project src/UretimERP.Modules.Manufacturing --startup-project src/UretimERP.Api
 dotnet tool run dotnet-ef database update --context InventoryDbContext --project src/UretimERP.Modules.Inventory --startup-project src/UretimERP.Api
+dotnet tool run dotnet-ef database update --context ProductionOrderDbContext --project src/UretimERP.Modules.ProductionOrders --startup-project src/UretimERP.Api
+dotnet tool run dotnet-ef database update --context ProcurementDbContext --project src/UretimERP.Modules.Procurement --startup-project src/UretimERP.Api
+dotnet tool run dotnet-ef database update --context SalesDbContext --project src/UretimERP.Modules.Sales --startup-project src/UretimERP.Api
 ```
 
 ## Repository layout
 
 ```text
-backend/              ASP.NET API, Identity/Catalog/Manufacturing/Inventory modules and migrations, xUnit tests
+backend/              ASP.NET API, modular domain projects and migrations, xUnit tests
 frontend/             React/Vite shell, component tests
 docker-compose.yml    PostgreSQL only
 docs/                 Requirements, architecture, roadmap and ADRs
@@ -139,6 +150,6 @@ samples/              Synthetic future business scenario
 
 ## Scope and roadmap
 
-M4 contains inventory movements, balances, transfers and reservations. Work orders, MRP and other workflows remain scheduled in [the roadmap](docs/ROADMAP.md); their web pages are labelled as not implemented. See [requirements](docs/PRODUCT_REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [domain rules](docs/DOMAIN_MODEL.md) and [test strategy](docs/TEST_STRATEGY.md).
+M6 contains procurement receipts, customers, sales demand, reservation and shipment. Invoicing, payments, returns and MRP remain outside M6. See [the roadmap](docs/ROADMAP.md), [requirements](docs/PRODUCT_REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [domain rules](docs/DOMAIN_MODEL.md) and [test strategy](docs/TEST_STRATEGY.md).
 
 This is an independent educational project, not a production-certified ERP. MIT license: [LICENSE](LICENSE).
