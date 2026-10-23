@@ -1,0 +1,53 @@
+# Secrets / local config
+.env
+.env.*
+!.env.example
+**/appsettings.Development.json
+*.pfx
+*.key
+*.pem
+secrets.json
+
+# .NET
+**/bin/
+**/obj/
+**/TestResults/
+*.user
+*.suo
+.vs/
+
+# Node
+**/.npm-cache/
+.nuget/
+.dotnet/
+**/node_modules/
+**/dist/
+**/coverage/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Python planning checks
+**/__pycache__/
+.pytest_cache/
+
+# DB/local generated
+*.db
+*.sqlite
+*.sqlite3
+*.log
+*.pid
+*.dump
+*.backup
+*.pgpass
+**/pgdata/
+**/postgres-data/
+*.tsbuildinfo
+.templateengine/
+.cache/
+tmp/
+temp/
+**/.tmp/

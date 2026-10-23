@@ -1,0 +1,73 @@
+# Architecture — UretimERP
+
+## Temel tercih: Modular Monolith
+Tek deploy edilen ASP.NET Core API; içeride iş sınırlarına ayrılmış modüller. PostgreSQL tek instance, tercihen modül bazlı şema. Modüller arası bağımlılık, doğrudan veri tablolarını yazmak yerine application-level sözleşmeler üzerinden kurulur.
+
+```mermaid
+flowchart TB
+  UI[React Web Client] --> API[ASP.NET Core HTTP API]
+  API --> AUTH[Identity & Access]
+  API --> CAT[Catalog]
+  API --> SALES[Sales]
+  API --> PUR[Procurement]
+  API --> MFG[Manufacturing]
+  API --> INV[Inventory]
+  API --> AUD[Audit & Reporting]
+  CAT --> DB[(PostgreSQL)]
+  AUTH --> DB
+  SALES --> DB
+  PUR --> DB
+  MFG --> DB
+  INV --> DB
+  AUD --> DB
+```
+
+## Sınırlandırılmış modüller
+| Modül | Sorumluluk | Sahip olduğu veriler |
+| --- | --- | --- |
+| Identity | kullanıcı, oturum, roller, haklar | users, roles, grants |
+| Catalog | ürünler, birimler, depolar, tedarikçi ana kayıtları | items, units, warehouses, suppliers, item-supplier links |
+| Sales | sipariş ve satırları | sales orders, lines |
+| Procurement | satın alma talebi ve mal kabulü (sonraki milestone) | requisitions, purchases, receipts |
+| Manufacturing | BOM sürümü, operasyon, üretim emri | bom revisions, work orders, completions |
+| Inventory | stok ledger, rezervasyon, transfer | stock entries, reservations |
+| Audit | iş aksiyonları ve aktör kayıtları | audit entries |
+
+## İşlem (transaction) sınırları
+- Stok hareketlerinin doğrulanması, kayıt edilmesi ve ilgili stok bakiyesinin güncellenmesi **tek veritabanı transaction** içerisinde olmalı.
+- Üretim emrine bağlı sarf, uygun sınırda stoğun düşülmesi ile birlikte atomik olmalı.
+- Eğer ileride modül/işlemler ayrılarak farklı servisler oluşursa Outbox ve asenkron olay yönetimini **o aşamada** değerlendireceğiz.
+- Bir modül başka modülün iş verisini doğrudan güncellememeli; uygulama katmanından açık bir talep göndermeli.
+
+## Sağlamlık ve güvenlik
+- Eşzamanlı yazma için veritabanı kilitleme/optimistic concurrency tasarımı M4'te netleştirilecek.
+- İşlemleri tekrar gönderme (idempotency), üretim ve stok mutasyonlarında yer alacak.
+- Backend'te RBAC, endpoint bazında açık politika ve audit izleri.
+- Hassas config çevresel değişkenlerde; test/demo verisi tamamen sentetik.
+- Local geliştirme için CORS/CSRF riskleri belgelenecek, authentication modeli M1 ADR ile kararlaştırılacak.
+
+## Mimari evrim politikası
+Önce tek uygulama + ayrışmış modüller. Gerektiğinde telemetry, cache veya queue eklenir. Karmaşıklık, öğrenmeyi sağlamak için değil, çözülen teknik ihtiyaca dayanmak zorunda.
+
+## Milestone M1 planlanan dizinler
+```text
+backend/
+  UretimERP.slnx
+  src/
+    UretimERP.Api/
+    UretimERP.Modules.Identity/
+    UretimERP.Modules.Catalog/
+    UretimERP.BuildingBlocks/
+  tests/
+    UretimERP.UnitTests/
+    UretimERP.IntegrationTests/
+frontend/
+  src/
+  tests/
+docker-compose.yml
+```
+Bu dizinler M1'de oluşturuldu. Identity modülü EF Core/ASP.NET Identity tablolarını `identity` şemasında tutar. Catalog M2'ye kadar boş sınırdır. M1 oturum/CSRF kararı için [ADR-0004](decisions/0004-m1-cookie-auth.md) geçerlidir.
+
+M2'de Catalog kendi `CatalogDbContext` ve `catalog` şemasını kullanır. API yalnızca modülü kaydeder ve endpointlerini map eder; Catalog, Identity tablolarına veya daha sonraki modül tablolarına doğrudan bağımlı değildir. Tedarikçi ana kayıtlarının M2 sahipliği ve stok verisinin henüz oluşturulmaması [ADR-0005](decisions/0005-m2-catalog-master-data.md) ile belgelidir.
+
+M3'te Manufacturing kendi `BomDbContext` ve `manufacturing` şemasına sahiptir. Catalog ürün/birim verisini yalnızca `ICatalogLookup` okuma sözleşmesiyle sağlar; Manufacturing Catalog tablolarına yazmaz. İlişkisel bütünlük için migration'da katalog ürün/birimlerine restrictive foreign key ve kullanımda temel birim/tür değişimini engelleyen trigger bulunur. Sürüm kilitleme, release transaction'ı ve alt reçete kararları [ADR-0006](decisions/0006-m3-bom-hierarchy-and-release.md) ile açıklanır.

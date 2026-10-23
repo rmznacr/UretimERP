@@ -1,0 +1,64 @@
+{
+  "scenario": "furniture-factory-10-desks",
+  "salesOrder": {
+    "code": "SO-001",
+    "productCode": "DESK-01",
+    "quantity": 10,
+    "unit": "pcs"
+  },
+  "bom": {
+    "code": "BOM-DESK-01-R1",
+    "productCode": "DESK-01",
+    "revision": 1,
+    "status": "Released",
+    "baseQuantity": 1,
+    "lines": [
+      {
+        "itemCode": "TOP-01",
+        "quantityPerBase": 1,
+        "unit": "pcs"
+      },
+      {
+        "itemCode": "LEG-01",
+        "quantityPerBase": 4,
+        "unit": "pcs"
+      },
+      {
+        "itemCode": "SCREW-01",
+        "quantityPerBase": 16,
+        "unit": "pcs"
+      }
+    ]
+  },
+  "initialStock": {
+    "TOP-01": 10,
+    "LEG-01": 30,
+    "SCREW-01": 200,
+    "DESK-01": 0
+  },
+  "requiredForOrder": {
+    "TOP-01": 10,
+    "LEG-01": 40,
+    "SCREW-01": 160
+  },
+  "shortagesBeforePurchase": {
+    "LEG-01": 10
+  },
+  "purchaseReceipt": {
+    "code": "GR-001",
+    "itemCode": "LEG-01",
+    "quantity": 10
+  },
+  "workOrder": {
+    "code": "WO-001",
+    "productCode": "DESK-01",
+    "quantity": 10,
+    "bomCode": "BOM-DESK-01-R1"
+  },
+  "expectedAfterCompletion": {
+    "TOP-01": 0,
+    "LEG-01": 0,
+    "SCREW-01": 40,
+    "DESK-01": 10
+  }
+}

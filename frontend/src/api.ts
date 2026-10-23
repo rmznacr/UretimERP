@@ -1,0 +1,109 @@
+export type Session = { email: string; roles: string[] }
+
+async function readError(response: Response): Promise<string> {
+  const body = await response.json().catch(() => null) as { title?: string; errors?: Record<string, string[]> } | null
+  const firstError = body?.errors && Object.values(body.errors).flat()[0]
+  return firstError ?? body?.title ?? `Request failed (${response.status})`
+}
+
+export async function currentSession(): Promise<Session | null> {
+  const response = await fetch('/api/auth/me', { credentials: 'same-origin' })
+  if (response.status === 401) return null
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<Session>
+}
+
+async function csrfToken(): Promise<string> {
+  const response = await fetch('/api/auth/csrf', { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await readError(response))
+  const body = await response.json() as { token: string }
+  return body.token
+}
+
+export async function login(email: string, password: string): Promise<void> {
+  const response = await fetch('/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': await csrfToken() }, body: JSON.stringify({ email, password }) })
+  if (!response.ok) throw new Error(await readError(response))
+}
+
+export async function logout(): Promise<void> {
+  const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-TOKEN': await csrfToken() } })
+  if (!response.ok) throw new Error(await readError(response))
+}
+
+export type CatalogResource = 'items' | 'units' | 'warehouses' | 'suppliers'
+export type CatalogRecord = {
+  id: string
+  isActive: boolean
+  sku?: string
+  code?: string
+  name?: string
+  description?: string | null
+  kind?: string
+  baseUnitId?: string
+  baseUnitCode?: string
+  supplierIds?: string[]
+  symbol?: string
+  companyName?: string
+  contactName?: string | null
+  email?: string | null
+  phone?: string | null
+}
+export type PageResult<T> = { items: T[]; total: number; page: number; pageSize: number }
+
+export async function catalogList(resource: CatalogResource, query: URLSearchParams): Promise<PageResult<CatalogRecord>> {
+  const response = await fetch(`/api/catalog/${resource}?${query}`, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<PageResult<CatalogRecord>>
+}
+
+export async function catalogGet(resource: CatalogResource, id: string): Promise<CatalogRecord> {
+  const response = await fetch(`/api/catalog/${resource}/${encodeURIComponent(id)}`, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<CatalogRecord>
+}
+
+export async function catalogSave(resource: CatalogResource, id: string | null, payload: object): Promise<CatalogRecord> {
+  const path = `/api/catalog/${resource}${id ? `/${encodeURIComponent(id)}` : ''}`
+  const response = await fetch(path, {
+    method: id ? 'PUT' : 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': await csrfToken() },
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<CatalogRecord>
+}
+
+export type BomStatus = 'Draft' | 'Released' | 'Archived'
+export type BomLine = { id: string; position: number; componentItemId: string; componentSku: string; quantity: string; unitId: string; unitCode: string; childBomId: string | null }
+export type Bom = { id: string; productId: string; productSku: string; code: string; version: number; baseQuantity: string;
+  baseUnitId: string; baseUnitCode: string; status: BomStatus; isDefault: boolean; revision: number;
+  createdAtUtc: string; updatedAtUtc: string; lines: BomLine[] }
+export type BomTree = { bomId: string; productId: string; productSku: string; version: number; quantity: string;
+  unitId: string; unitCode: string; lines: { componentItemId: string; componentSku: string; quantity: string;
+    unitId: string; unitCode: string; child: BomTree | null }[] }
+export type BomCalculation = { tree: BomTree; materials: { itemId: string; sku: string; quantity: string; unitId: string; unitCode: string }[] }
+
+export async function bomList(query: URLSearchParams): Promise<PageResult<Bom>> {
+  const response = await fetch(`/api/boms/?${query}`, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<PageResult<Bom>>
+}
+
+export async function bomGet(id: string): Promise<Bom> {
+  const response = await fetch(`/api/boms/${encodeURIComponent(id)}`, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<Bom>
+}
+
+export async function bomWrite(path: string, payload: object, method: 'POST' | 'PUT' = 'POST'): Promise<Bom> {
+  const response = await fetch(`/api/boms${path}`, { method, credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': await csrfToken() }, body: JSON.stringify(payload) })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<Bom>
+}
+
+export async function bomCalculate(id: string, quantity: string): Promise<BomCalculation> {
+  const response = await fetch(`/api/boms/${encodeURIComponent(id)}/calculation?quantity=${encodeURIComponent(quantity)}`, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<BomCalculation>
+}

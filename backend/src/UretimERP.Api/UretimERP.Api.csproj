@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.13" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.13" PrivateAssets="all" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+    <ProjectReference Include="../UretimERP.Modules.Identity/UretimERP.Modules.Identity.csproj" />
+    <ProjectReference Include="../UretimERP.Modules.Catalog/UretimERP.Modules.Catalog.csproj" />
+    <ProjectReference Include="../UretimERP.Modules.Manufacturing/UretimERP.Modules.Manufacturing.csproj" />
+    <ProjectReference Include="../UretimERP.BuildingBlocks/UretimERP.BuildingBlocks.csproj" />
+  </ItemGroup>
+
+</Project>

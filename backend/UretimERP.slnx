@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UretimERP.Api/UretimERP.Api.csproj" />
+    <Project Path="src/UretimERP.BuildingBlocks/UretimERP.BuildingBlocks.csproj" />
+    <Project Path="src/UretimERP.Modules.Catalog/UretimERP.Modules.Catalog.csproj" />
+    <Project Path="src/UretimERP.Modules.Identity/UretimERP.Modules.Identity.csproj" />
+    <Project Path="src/UretimERP.Modules.Manufacturing/UretimERP.Modules.Manufacturing.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UretimERP.IntegrationTests/UretimERP.IntegrationTests.csproj" />
+    <Project Path="tests/UretimERP.UnitTests/UretimERP.UnitTests.csproj" />
+  </Folder>
+</Solution>

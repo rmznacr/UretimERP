@@ -1,0 +1,6 @@
+@UretimERP.Api_HostAddress = http://localhost:5182
+
+GET {{UretimERP.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

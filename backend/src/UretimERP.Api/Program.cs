@@ -1,0 +1,112 @@
+using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using UretimERP.Modules.Identity;
+using UretimERP.Modules.Catalog;
+using UretimERP.Modules.Manufacturing;
+
+var builder = WebApplication.CreateBuilder(args);
+var connectionString = builder.Configuration.GetConnectionString("Postgres")
+    ?? throw new InvalidOperationException("ConnectionStrings:Postgres is required.");
+
+builder.Services.AddDbContext<IdentityDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddCatalogModule(connectionString);
+builder.Services.AddBomModule(connectionString);
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddIdentity<AppUser, IdentityRole<Guid>>(options =>
+{
+    options.Password.RequiredLength = 12;
+    options.Password.RequireDigit = true;
+    options.Password.RequireNonAlphanumeric = true;
+    options.User.RequireUniqueEmail = true;
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+    options.Lockout.MaxFailedAccessAttempts = 5;
+})
+.AddEntityFrameworkStores<IdentityDbContext>()
+.AddDefaultTokenProviders();
+
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.Cookie.Name = "UretimERP.Session";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+    options.SlidingExpiration = true;
+    options.Events.OnRedirectToLogin = context => Results.Problem(statusCode: 401, title: "Authentication required.").ExecuteAsync(context.Response.HttpContext);
+    options.Events.OnRedirectToAccessDenied = context => Results.Problem(statusCode: 403, title: "Access denied.").ExecuteAsync(context.Response.HttpContext);
+});
+builder.Services.AddAuthorization(options => options.AddPolicy("AdminOnly", policy => policy.RequireRole(IdentitySetup.AdminRole)));
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.Name = "UretimERP.Antiforgery";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+});
+builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
+
+var app = builder.Build();
+app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
+{
+    app.Logger.LogError("Unhandled request error");
+    await Results.Problem(statusCode: 500, title: "An unexpected error occurred.").ExecuteAsync(context);
+}));
+app.UseAuthentication();
+app.UseAuthorization();
+
+if (app.Environment.IsDevelopment()) app.MapOpenApi();
+app.MapGet("/health", async (IdentityDbContext db) =>
+    await db.Database.CanConnectAsync()
+        ? Results.Ok(new { status = "healthy", database = "connected" })
+        : Results.Problem(statusCode: 503, title: "Database unavailable."));
+
+app.MapGet("/api/auth/csrf", (HttpContext context, IAntiforgery antiforgery) =>
+{
+    var tokens = antiforgery.GetAndStoreTokens(context);
+    context.Response.Headers.CacheControl = "no-store";
+    return Results.Ok(new { token = tokens.RequestToken });
+});
+
+var auth = app.MapGroup("/api/auth");
+auth.MapPost("/login", async (LoginRequest request, HttpContext context, IAntiforgery antiforgery, SignInManager<AppUser> signIn) =>
+{
+    if (!await ValidateCsrfAsync(context, antiforgery)) return Results.Problem(statusCode: 400, title: "Invalid CSRF token.");
+    if (!new EmailAddressAttribute().IsValid(request.Email) || string.IsNullOrWhiteSpace(request.Password))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["credentials"] = ["A valid email and password are required."] });
+    var result = await signIn.PasswordSignInAsync(request.Email, request.Password, isPersistent: false, lockoutOnFailure: true);
+    if (result.IsLockedOut) return Results.Problem(statusCode: 429, title: "Account temporarily locked.");
+    if (!result.Succeeded) return Results.Problem(statusCode: 401, title: "Invalid credentials.");
+    return Results.Ok(new { authenticated = true });
+});
+auth.MapPost("/logout", async (HttpContext context, IAntiforgery antiforgery, SignInManager<AppUser> signIn) =>
+{
+    if (!await ValidateCsrfAsync(context, antiforgery)) return Results.Problem(statusCode: 400, title: "Invalid CSRF token.");
+    await signIn.SignOutAsync();
+    return Results.NoContent();
+}).RequireAuthorization();
+auth.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { email = user.FindFirstValue(ClaimTypes.Email), roles = user.FindAll(ClaimTypes.Role).Select(c => c.Value) })).RequireAuthorization();
+app.MapGet("/api/admin/access-check", () => Results.Ok(new { access = "granted" })).RequireAuthorization("AdminOnly");
+app.MapCatalogModule();
+app.MapBomModule();
+
+await IdentitySetup.InitializeAsync(app.Services, app.Environment, app.Configuration);
+if (app.Environment.IsDevelopment())
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<CatalogDbContext>().Database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<BomDbContext>().Database.MigrateAsync();
+}
+app.Run();
+
+static async Task<bool> ValidateCsrfAsync(HttpContext context, IAntiforgery antiforgery)
+{
+    try { await antiforgery.ValidateRequestAsync(context); return true; }
+    catch (AntiforgeryValidationException) { return false; }
+}
+
+public sealed record LoginRequest(string Email, string Password);
+public partial class Program;

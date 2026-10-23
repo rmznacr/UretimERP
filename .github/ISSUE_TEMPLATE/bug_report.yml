@@ -1,0 +1,25 @@
+name: Bug report
+description: Report a reproducible functional issue (not sensitive security issues)
+labels: ["type:bug"]
+body:
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs / relevant test result
+      description: Never paste credentials or private data.
+  - type: input
+    id: version
+    attributes:
+      label: Commit or version

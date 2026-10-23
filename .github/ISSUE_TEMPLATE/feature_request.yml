@@ -1,0 +1,29 @@
+name: Feature or milestone
+description: Propose a scoped feature with acceptance criteria
+labels: ["type:feature"]
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Business outcome
+      description: Which factory problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      placeholder: "Given... When... Then..."
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Required negative cases and tests
+    validations:
+      required: true
+  - type: input
+    id: milestone
+    attributes:
+      label: Milestone
+      placeholder: M2 / M3 / ...
