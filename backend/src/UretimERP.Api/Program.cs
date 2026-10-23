@@ -12,6 +12,7 @@ using UretimERP.Modules.ProductionOrders;
 using UretimERP.Modules.Procurement;
 using UretimERP.Modules.Sales;
 using UretimERP.Modules.Planning;
+using UretimERP.Modules.Reporting;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("Postgres")
@@ -25,6 +26,7 @@ builder.Services.AddProductionOrderModule(connectionString);
 builder.Services.AddProcurementModule(connectionString);
 builder.Services.AddSalesModule(connectionString);
 builder.Services.AddPlanningModule(connectionString);
+builder.Services.AddReportingModule();
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddIdentity<AppUser, IdentityRole<Guid>>(options =>
 {
@@ -107,6 +109,7 @@ app.MapProductionOrderModule();
 app.MapProcurementModule();
 app.MapSalesModule();
 app.MapPlanningModule();
+app.MapReportingModule();
 
 await IdentitySetup.InitializeAsync(app.Services, app.Environment, app.Configuration);
 if (app.Environment.IsDevelopment())

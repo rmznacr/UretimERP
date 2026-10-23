@@ -8,6 +8,7 @@
     <Project Path="src/UretimERP.Modules.Inventory/UretimERP.Modules.Inventory.csproj" />
     <Project Path="src/UretimERP.Modules.ProductionOrders/UretimERP.Modules.ProductionOrders.csproj" />
     <Project Path="src/UretimERP.Modules.Procurement/UretimERP.Modules.Procurement.csproj" />
+    <Project Path="src/UretimERP.Modules.Reporting/UretimERP.Modules.Reporting.csproj" />
     <Project Path="src/UretimERP.Modules.Sales/UretimERP.Modules.Sales.csproj" />
     <Project Path="src/UretimERP.Modules.Planning/UretimERP.Modules.Planning.csproj" />
   </Folder>

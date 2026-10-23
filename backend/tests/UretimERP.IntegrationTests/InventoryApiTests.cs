@@ -141,43 +141,52 @@ public class InventoryApiTests
     }
     private static async Task<Setup> SetupAsync()
     {
-        var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        var database = await IsolatedPostgresDatabase.CreateAsync();
+        try
         {
-            builder.UseSetting("ConnectionStrings:Postgres", Environment.GetEnvironmentVariable("URETIMERP_TEST_POSTGRES"));
-            builder.UseSetting("Bootstrap:Enabled", "false");
-        });
-        var admin = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
-        var viewer = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
-        await factory.CreateClient().GetAsync("/health");
-        var suffix = Guid.NewGuid().ToString("N")[..10];
-        const string password = "StrongPassword123!";
-        var item = Guid.NewGuid(); var unit = Guid.NewGuid(); var warehouse = Guid.NewGuid(); var other = Guid.NewGuid();
-        using (var scope = factory.Services.CreateScope())
-        {
-            var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
-            foreach (var (email, role) in new[] { ($"inventory-admin-{suffix}@example.test", IdentitySetup.AdminRole), ($"inventory-viewer-{suffix}@example.test", IdentitySetup.ViewerRole) })
+            var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             {
-                var user = new AppUser { UserName = email, Email = email, EmailConfirmed = true };
-                Assert.True((await users.CreateAsync(user, password)).Succeeded);
-                Assert.True((await users.AddToRoleAsync(user, role)).Succeeded);
+                builder.UseSetting("ConnectionStrings:Postgres", database.ConnectionString);
+                builder.UseSetting("Bootstrap:Enabled", "false");
+            });
+            var admin = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+            var viewer = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+            await factory.CreateClient().GetAsync("/health");
+            var suffix = Guid.NewGuid().ToString("N")[..10];
+            const string password = "StrongPassword123!";
+            var item = Guid.NewGuid(); var unit = Guid.NewGuid(); var warehouse = Guid.NewGuid(); var other = Guid.NewGuid();
+            using (var scope = factory.Services.CreateScope())
+            {
+                var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+                foreach (var (email, role) in new[] { ($"inventory-admin-{suffix}@example.test", IdentitySetup.AdminRole), ($"inventory-viewer-{suffix}@example.test", IdentitySetup.ViewerRole) })
+                {
+                    var user = new AppUser { UserName = email, Email = email, EmailConfirmed = true };
+                    Assert.True((await users.CreateAsync(user, password)).Succeeded);
+                    Assert.True((await users.AddToRoleAsync(user, role)).Succeeded);
+                }
+                var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+                catalog.Units.Add(new Unit { Id = unit, Code = $"KG-{suffix.ToUpperInvariant()}", Name = "Kilogram", Symbol = "kg" });
+                catalog.Items.Add(new Item { Id = item, Sku = $"RAW-{suffix.ToUpperInvariant()}", Name = "Raw", Kind = ItemKind.RawMaterial, BaseUnitId = unit });
+                catalog.Warehouses.AddRange(new Warehouse { Id = warehouse, Code = $"A-{suffix.ToUpperInvariant()}", Name = "A" },
+                    new Warehouse { Id = other, Code = $"B-{suffix.ToUpperInvariant()}", Name = "B" });
+                await catalog.SaveChangesAsync();
             }
-            var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
-            catalog.Units.Add(new Unit { Id = unit, Code = $"KG-{suffix.ToUpperInvariant()}", Name = "Kilogram", Symbol = "kg" });
-            catalog.Items.Add(new Item { Id = item, Sku = $"RAW-{suffix.ToUpperInvariant()}", Name = "Raw", Kind = ItemKind.RawMaterial, BaseUnitId = unit });
-            catalog.Warehouses.AddRange(new Warehouse { Id = warehouse, Code = $"A-{suffix.ToUpperInvariant()}", Name = "A" },
-                new Warehouse { Id = other, Code = $"B-{suffix.ToUpperInvariant()}", Name = "B" });
-            await catalog.SaveChangesAsync();
+            Assert.Equal(HttpStatusCode.OK, (await Send(admin, "/api/auth/login", new { email = $"inventory-admin-{suffix}@example.test", password })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Send(viewer, "/api/auth/login", new { email = $"inventory-viewer-{suffix}@example.test", password })).StatusCode);
+            return new Setup(factory, admin, viewer, database, item, unit, warehouse, other);
         }
-        Assert.Equal(HttpStatusCode.OK, (await Send(admin, "/api/auth/login", new { email = $"inventory-admin-{suffix}@example.test", password })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Send(viewer, "/api/auth/login", new { email = $"inventory-viewer-{suffix}@example.test", password })).StatusCode);
-        return new Setup(factory, admin, viewer, item, unit, warehouse, other);
+        catch
+        {
+            await database.DisposeAsync();
+            throw;
+        }
     }
     private sealed record Csrf(string Token);
-    private sealed record Setup(WebApplicationFactory<Program> Factory, HttpClient Admin, HttpClient Viewer,
+    private sealed record Setup(WebApplicationFactory<Program> Factory, HttpClient Admin, HttpClient Viewer, IsolatedPostgresDatabase Database,
         Guid Item, Guid Unit, Guid Warehouse, Guid OtherWarehouse) : IAsyncDisposable
     {
         public StockWrite Stock(decimal amount) => new(Key(), Item, Warehouse, amount, Unit, "test", null);
         public ReservationWrite Reserve(decimal amount) => new(Key(), Item, Warehouse, amount, Unit, "test", null);
-        public async ValueTask DisposeAsync() { Admin.Dispose(); Viewer.Dispose(); await Factory.DisposeAsync(); }
+        public async ValueTask DisposeAsync() { Admin.Dispose(); Viewer.Dispose(); await Factory.DisposeAsync(); await Database.DisposeAsync(); }
     }
 }

@@ -12,7 +12,7 @@ Bu liste takvim taahhüdü değildir. Milestone yalnızca çalışan, test edilm
 | M5 | Done (real PostgreSQL and browser verification passed) | Üretim emri, malzeme sarfı, mamul teslim | Tam transaction, durum geçişi, sıfır çıktıda iptal ve rollback testleri |
 | M6 | Done (real PostgreSQL and browser verification passed) | Satış ve satın alma süreçleri | Sipariş, mal kabulü, tahsis ve sevkiyat akışı |
 | M7 | Done (real PostgreSQL verification passed) | MRP planlama | Günlük stok açığı, çok seviyeli BOM, satın alma/üretim önerileri ve kaynak izleri |
-| M8 | Planned | Raporlar, audit, izleme, güvenlik ve demo release | Senaryo E2E, yük testi, risk raporu, GitHub release |
+| M8 | In progress (M8A verified) | Raporlar, audit, izleme, güvenlik ve demo release | Senaryo E2E, yük testi, risk raporu, GitHub release |
 
 ## Milestone başına zorunlu kontrol
 - [ ] Hedef kapsam dışına çıkmadı, gereksinimler değiştiyse kayıt var
@@ -137,6 +137,25 @@ M7 kapsam sınırı: Öneriler otomatik satın alma veya üretim emrine dönüş
 Tarayıcıdaki ilk plan denemesi, M6 `SalesApiTests` rollback testinin bilerek bıraktığı eşleşmeyen Sales allocation/Released Inventory reservation kaydı yüzünden güvenli 409 ile durdu. Kök neden testteki `ReleaseForSalesAsync` ile oluşturulan sentetik tutarsızlıktır; MRP bu kaynağı sessizce kullanmaz. Temiz M7 test veritabanında aynı ekran akışı başarıyla tekrarlandı; geliştirme veritabanı etkilenmedi. M7 entegrasyon testi normal koşuda kendi geçici veritabanını siler.
 
 M3 doğrulama notu: `20261023091401_InitialBom` ve `20261023092212_CatalogBomIntegrity` migration'ları izole test DB'sine uygulandı; EF model farkı yok. İlk migration koşusu FK parametre sırası nedeniyle, ilk BOM entegrasyon koşusu Draft satırlarının benzersiz pozisyon çakışması nedeniyle başarısız oldu; ikisi de düzeltildi, son tam test koşusu geçti. Tarayıcıda sentetik Admin ile ürün oluşturma/düzenleme ve iki tedarikçi bağlantısı, Viewer ile salt okunur erişim; ayrıca Archived alt sürümüne bağlı Released BOM'un 2 birim üretim için 14 kg toplam ihtiyacı görüldü. Docker bu makinede yok; testler gerçek yerel PostgreSQL 17.11 üzerinde yapıldı.
+
+## M8 checklist (2026-10-23, devam ediyor)
+
+### Ön kontrol ve M8A
+
+- [x] M7 commit ve temiz başlangıç doğrulandı; M6 rollback testinin paylaşılan test veritabanında bıraktığı sentetik rezervasyonun kök nedeni belirlendi.
+- [x] Tüm PostgreSQL entegrasyon testleri test başına ayrı, otomatik silinen veritabanı kullanıyor. İki tam koşuda 16/16 geçti, çalışma sırası farklıydı; geçici veritabanı kalmadı.
+- [x] Ayrı Reporting modülü, gerçek PostgreSQL özetleri, altı rapor ailesi, sunucu tarafı filtre/sıralama/sayfalama ve UTF-8 CSV eklendi.
+- [x] React yönetim paneli gerçek API verilerini, grafikleri, boş/yükleniyor/hata durumlarını ve CSV dışa aktarımı gösteriyor.
+- [x] Para toplamları para birimine, toplu miktarlar temel ölçü birimine göre ayrıldı; sipariş tutarları gelir/gider diye etiketlenmedi.
+- [x] M8A kapısı: backend 35 birim + 17 gerçek PostgreSQL entegrasyon testi; frontend lint/build ve 21 component testi geçti, atlama yok.
+- [x] ADR-0011 ile veri kaynakları, tarih anlamı ve mevcut stok anlık görünümü açıklandı. Reporting salt okunur olduğu için migration eklenmedi.
+
+### M8B ve M8C
+
+- [ ] Güvenlik ve bağımlılık denetimi; eksik audit noktaları; ölçüm/log ve correlation ID.
+- [ ] Gerçek PostgreSQL performans ölçümü, EXPLAIN ANALYZE, migration/model/mutabakat ve backup/restore doğrulaması.
+- [ ] GitHub Actions, Git/secret denetimi, tam tarayıcı E2E, portföy README ve son regresyon.
+- [ ] M8A/M8B/M8C anlamlı commit'leri ve temiz çalışma ağacı.
 
 ## GitHub proje yönetimi önerisi
 - Issues: her vertical slice için iş kartı; acceptance criteria açık.

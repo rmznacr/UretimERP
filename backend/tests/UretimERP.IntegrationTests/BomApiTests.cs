@@ -143,48 +143,58 @@ public class BomApiTests
 
     private static async Task<Setup> SetupAsync()
     {
-        var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        var database = await IsolatedPostgresDatabase.CreateAsync();
+        try
         {
-            builder.UseSetting("ConnectionStrings:Postgres", Environment.GetEnvironmentVariable("URETIMERP_TEST_POSTGRES"));
-            builder.UseSetting("Bootstrap:Enabled", "false");
-        });
-        var admin = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
-        var viewer = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
-        var suffix = Guid.NewGuid().ToString("N")[..10];
-        const string password = "StrongPassword123!";
-        await factory.CreateClient().GetAsync("/health");
-        Guid unitId, rawId, semiId, finishedId;
-        using (var scope = factory.Services.CreateScope())
-        {
-            var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
-            foreach (var (email, role) in new[] { ($"bom-admin-{suffix}@example.test", IdentitySetup.AdminRole), ($"bom-viewer-{suffix}@example.test", IdentitySetup.ViewerRole) })
+            var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             {
-                var user = new AppUser { UserName = email, Email = email, EmailConfirmed = true };
-                Assert.True((await users.CreateAsync(user, password)).Succeeded);
-                Assert.True((await users.AddToRoleAsync(user, role)).Succeeded);
+                builder.UseSetting("ConnectionStrings:Postgres", database.ConnectionString);
+                builder.UseSetting("Bootstrap:Enabled", "false");
+            });
+            var admin = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+            var viewer = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+            var suffix = Guid.NewGuid().ToString("N")[..10];
+            const string password = "StrongPassword123!";
+            await factory.CreateClient().GetAsync("/health");
+            Guid unitId, rawId, semiId, finishedId;
+            using (var scope = factory.Services.CreateScope())
+            {
+                var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+                foreach (var (email, role) in new[] { ($"bom-admin-{suffix}@example.test", IdentitySetup.AdminRole), ($"bom-viewer-{suffix}@example.test", IdentitySetup.ViewerRole) })
+                {
+                    var user = new AppUser { UserName = email, Email = email, EmailConfirmed = true };
+                    Assert.True((await users.CreateAsync(user, password)).Succeeded);
+                    Assert.True((await users.AddToRoleAsync(user, role)).Succeeded);
+                }
+                var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+                unitId = Guid.NewGuid(); rawId = Guid.NewGuid(); semiId = Guid.NewGuid(); finishedId = Guid.NewGuid();
+                catalog.Units.Add(new Unit { Id = unitId, Code = $"KG-{suffix.ToUpperInvariant()}", Name = "Kilogram", Symbol = "kg" });
+                catalog.Items.AddRange(
+                    new Item { Id = rawId, Sku = $"RAW-{suffix.ToUpperInvariant()}", Name = "Raw", Kind = ItemKind.RawMaterial, BaseUnitId = unitId },
+                    new Item { Id = semiId, Sku = $"SEMI-{suffix.ToUpperInvariant()}", Name = "Semi", Kind = ItemKind.SemiFinished, BaseUnitId = unitId },
+                    new Item { Id = finishedId, Sku = $"FINAL-{suffix.ToUpperInvariant()}", Name = "Final", Kind = ItemKind.FinishedProduct, BaseUnitId = unitId });
+                await catalog.SaveChangesAsync();
             }
-            var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
-            unitId = Guid.NewGuid(); rawId = Guid.NewGuid(); semiId = Guid.NewGuid(); finishedId = Guid.NewGuid();
-            catalog.Units.Add(new Unit { Id = unitId, Code = $"KG-{suffix.ToUpperInvariant()}", Name = "Kilogram", Symbol = "kg" });
-            catalog.Items.AddRange(
-                new Item { Id = rawId, Sku = $"RAW-{suffix.ToUpperInvariant()}", Name = "Raw", Kind = ItemKind.RawMaterial, BaseUnitId = unitId },
-                new Item { Id = semiId, Sku = $"SEMI-{suffix.ToUpperInvariant()}", Name = "Semi", Kind = ItemKind.SemiFinished, BaseUnitId = unitId },
-                new Item { Id = finishedId, Sku = $"FINAL-{suffix.ToUpperInvariant()}", Name = "Final", Kind = ItemKind.FinishedProduct, BaseUnitId = unitId });
-            await catalog.SaveChangesAsync();
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(admin, HttpMethod.Post, "/api/auth/login", new { email = $"bom-admin-{suffix}@example.test", password })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(viewer, HttpMethod.Post, "/api/auth/login", new { email = $"bom-viewer-{suffix}@example.test", password })).StatusCode);
+            return new Setup(factory, admin, viewer, database, unitId, rawId, semiId, finishedId);
         }
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(admin, HttpMethod.Post, "/api/auth/login", new { email = $"bom-admin-{suffix}@example.test", password })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(viewer, HttpMethod.Post, "/api/auth/login", new { email = $"bom-viewer-{suffix}@example.test", password })).StatusCode);
-        return new Setup(factory, admin, viewer, unitId, rawId, semiId, finishedId);
+        catch
+        {
+            await database.DisposeAsync();
+            throw;
+        }
     }
 
     private sealed record Csrf(string Token);
-    private sealed record Setup(WebApplicationFactory<Program> Factory, HttpClient Admin, HttpClient Viewer,
+    private sealed record Setup(WebApplicationFactory<Program> Factory, HttpClient Admin, HttpClient Viewer, IsolatedPostgresDatabase Database,
         Guid Unit, Guid Raw, Guid Semi, Guid Finished) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
             Admin.Dispose(); Viewer.Dispose();
             await Factory.DisposeAsync();
+            await Database.DisposeAsync();
         }
     }
 }

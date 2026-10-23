@@ -13,9 +13,10 @@ public class AuthApiTests
     [PostgresFact]
     public async Task LoginRequiresCsrfAndAdminPolicyRejectsViewer()
     {
+        await using var database = await IsolatedPostgresDatabase.CreateAsync();
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
-            builder.UseSetting("ConnectionStrings:Postgres", Environment.GetEnvironmentVariable("URETIMERP_TEST_POSTGRES"));
+            builder.UseSetting("ConnectionStrings:Postgres", database.ConnectionString);
             builder.UseSetting("Bootstrap:Enabled", "false");
         });
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });

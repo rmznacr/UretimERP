@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 using UretimERP.Modules.Catalog;
 using UretimERP.Modules.Identity;
 using UretimERP.Modules.Inventory;
@@ -184,101 +183,96 @@ public class PlanningApiTests
 
     private static async Task<Setup> SetupAsync()
     {
-        var baseConnection = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("URETIMERP_TEST_POSTGRES"));
-        var databaseName = $"{baseConnection.Database}_planning_{Guid.NewGuid():N}";
-        await using (var connection = new NpgsqlConnection(baseConnection.ConnectionString))
+        var database = await IsolatedPostgresDatabase.CreateAsync();
+        var testConnection = database.ConnectionString;
+        try
         {
-            await connection.OpenAsync();
-            await using var create = new NpgsqlCommand($"CREATE DATABASE \"{databaseName}\"", connection);
-            await create.ExecuteNonQueryAsync();
+            var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            {
+                builder.UseSetting("ConnectionStrings:Postgres", testConnection);
+                builder.UseSetting("Bootstrap:Enabled", "false");
+            });
+            var admin = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+            var viewer = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+            Assert.Equal(HttpStatusCode.OK, (await factory.CreateClient().GetAsync("/health")).StatusCode);
+            var suffix = Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
+            var unit = Guid.NewGuid(); var finished = Guid.NewGuid(); var raw = Guid.NewGuid();
+            var main = Guid.NewGuid(); var other = Guid.NewGuid(); var supplier = Guid.NewGuid();
+            var bom = Guid.NewGuid(); var customer = Guid.NewGuid(); var line = Guid.NewGuid();
+            const string password = "StrongPassword123!";
+            Guid adminId;
+            using (var scope = factory.Services.CreateScope())
+            {
+                var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+                var adminUser = new AppUser { UserName = $"plan-admin-{suffix}@example.test", Email = $"plan-admin-{suffix}@example.test", EmailConfirmed = true };
+                var viewerUser = new AppUser { UserName = $"plan-viewer-{suffix}@example.test", Email = $"plan-viewer-{suffix}@example.test", EmailConfirmed = true };
+                Assert.True((await users.CreateAsync(adminUser, password)).Succeeded);
+                Assert.True((await users.AddToRoleAsync(adminUser, IdentitySetup.AdminRole)).Succeeded);
+                Assert.True((await users.CreateAsync(viewerUser, password)).Succeeded);
+                Assert.True((await users.AddToRoleAsync(viewerUser, IdentitySetup.ViewerRole)).Succeeded);
+                adminId = adminUser.Id;
+                var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+                catalog.Units.Add(new Unit { Id = unit, Code = $"EA-{suffix}", Name = "Each", Symbol = "ea" });
+                catalog.Items.AddRange(new Item { Id = finished, Sku = $"FIN-{suffix}", Name = "Finished", Kind = ItemKind.FinishedProduct, BaseUnitId = unit },
+                    new Item { Id = raw, Sku = $"RAW-{suffix}", Name = "Raw", Kind = ItemKind.RawMaterial, BaseUnitId = unit });
+                catalog.Warehouses.AddRange(new Warehouse { Id = main, Code = $"MAIN-{suffix}", Name = "Main" },
+                    new Warehouse { Id = other, Code = $"OTHER-{suffix}", Name = "Other" });
+                catalog.Suppliers.Add(new Supplier { Id = supplier, Code = $"SUP-{suffix}", CompanyName = "Supplier" });
+                catalog.ItemSuppliers.Add(new ItemSupplier { ItemId = raw, SupplierId = supplier });
+                await catalog.SaveChangesAsync();
+                var manufacturing = scope.ServiceProvider.GetRequiredService<BomDbContext>();
+                manufacturing.Boms.Add(new Bom { Id = bom, ProductId = finished, Code = $"B-{suffix}", Version = 1,
+                    BaseQuantity = 1, BaseUnitId = unit, Status = BomStatus.Draft,
+                    Lines = [new BomLine { Id = Guid.NewGuid(), Position = 1, ComponentItemId = raw, Quantity = 2, UnitId = unit }] });
+                await manufacturing.SaveChangesAsync();
+                var released = await manufacturing.Boms.SingleAsync(x => x.Id == bom);
+                released.Status = BomStatus.Released;
+                released.IsDefault = true;
+                await manufacturing.SaveChangesAsync();
+                var sales = scope.ServiceProvider.GetRequiredService<SalesDbContext>();
+                sales.Customers.Add(new Customer { Id = customer, Code = $"C-{suffix}", CompanyName = "Customer" });
+                sales.Orders.Add(new SalesOrder { Id = Guid.NewGuid(), Number = $"SO-{suffix}", CustomerId = customer,
+                    CustomerCode = $"C-{suffix}", CustomerName = "Customer", WarehouseId = main, WarehouseCode = $"MAIN-{suffix}",
+                    Currency = "TRY", OrderDate = Start, ExpectedDate = Start.AddDays(5), Status = SalesStatus.Confirmed,
+                    CreatedByUserId = adminId, Lines = [new SalesLine { Id = line, Position = 1, ItemId = finished,
+                        Sku = $"FIN-{suffix}", UnitId = unit, UnitCode = $"EA-{suffix}", Quantity = 6 }] });
+                await sales.SaveChangesAsync();
+                var inventory = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+                inventory.Balances.AddRange(new StockBalance { ItemId = finished, WarehouseId = main, OnHand = 2 },
+                    new StockBalance { ItemId = finished, WarehouseId = other, OnHand = 100 });
+                await inventory.SaveChangesAsync();
+                var procurement = scope.ServiceProvider.GetRequiredService<ProcurementDbContext>();
+                procurement.Orders.Add(new PurchaseOrder { Id = Guid.NewGuid(), Number = $"PO-{suffix}", SupplierId = supplier,
+                    SupplierCode = $"SUP-{suffix}", SupplierName = "Supplier", WarehouseId = main, WarehouseCode = $"MAIN-{suffix}",
+                    Currency = "TRY", OrderDate = Start, ExpectedDate = Start.AddDays(6), Status = PurchaseStatus.Confirmed,
+                    CreatedByUserId = adminId, Lines = [new PurchaseLine { Id = Guid.NewGuid(), Position = 1, ItemId = raw,
+                        Sku = $"RAW-{suffix}", UnitId = unit, UnitCode = $"EA-{suffix}", Quantity = 6 }] });
+                await procurement.SaveChangesAsync();
+                var planning = scope.ServiceProvider.GetRequiredService<PlanningDbContext>();
+                planning.Policies.AddRange(new ItemPlanningPolicy { ItemId = finished, ProductionLeadDays = 2 },
+                    new ItemPlanningPolicy { ItemId = raw, PurchaseLeadDays = 5, PreferredSupplierId = supplier });
+                await planning.SaveChangesAsync();
+            }
+            Assert.Equal(HttpStatusCode.OK, (await Send(admin, HttpMethod.Post, "/api/auth/login", new { email = $"plan-admin-{suffix}@example.test", password })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Send(viewer, HttpMethod.Post, "/api/auth/login", new { email = $"plan-viewer-{suffix}@example.test", password })).StatusCode);
+            return new Setup(factory, admin, viewer, finished, raw, main, supplier, bom, line, unit,
+                suffix, adminId, database);
         }
-        baseConnection.Database = databaseName;
-        var testConnection = baseConnection.ConnectionString;
-        var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        catch
         {
-            builder.UseSetting("ConnectionStrings:Postgres", testConnection);
-            builder.UseSetting("Bootstrap:Enabled", "false");
-        });
-        var admin = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
-        var viewer = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
-        Assert.Equal(HttpStatusCode.OK, (await factory.CreateClient().GetAsync("/health")).StatusCode);
-        var suffix = Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
-        var unit = Guid.NewGuid(); var finished = Guid.NewGuid(); var raw = Guid.NewGuid();
-        var main = Guid.NewGuid(); var other = Guid.NewGuid(); var supplier = Guid.NewGuid();
-        var bom = Guid.NewGuid(); var customer = Guid.NewGuid(); var line = Guid.NewGuid();
-        const string password = "StrongPassword123!";
-        Guid adminId;
-        using (var scope = factory.Services.CreateScope())
-        {
-            var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
-            var adminUser = new AppUser { UserName = $"plan-admin-{suffix}@example.test", Email = $"plan-admin-{suffix}@example.test", EmailConfirmed = true };
-            var viewerUser = new AppUser { UserName = $"plan-viewer-{suffix}@example.test", Email = $"plan-viewer-{suffix}@example.test", EmailConfirmed = true };
-            Assert.True((await users.CreateAsync(adminUser, password)).Succeeded);
-            Assert.True((await users.AddToRoleAsync(adminUser, IdentitySetup.AdminRole)).Succeeded);
-            Assert.True((await users.CreateAsync(viewerUser, password)).Succeeded);
-            Assert.True((await users.AddToRoleAsync(viewerUser, IdentitySetup.ViewerRole)).Succeeded);
-            adminId = adminUser.Id;
-            var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
-            catalog.Units.Add(new Unit { Id = unit, Code = $"EA-{suffix}", Name = "Each", Symbol = "ea" });
-            catalog.Items.AddRange(new Item { Id = finished, Sku = $"FIN-{suffix}", Name = "Finished", Kind = ItemKind.FinishedProduct, BaseUnitId = unit },
-                new Item { Id = raw, Sku = $"RAW-{suffix}", Name = "Raw", Kind = ItemKind.RawMaterial, BaseUnitId = unit });
-            catalog.Warehouses.AddRange(new Warehouse { Id = main, Code = $"MAIN-{suffix}", Name = "Main" },
-                new Warehouse { Id = other, Code = $"OTHER-{suffix}", Name = "Other" });
-            catalog.Suppliers.Add(new Supplier { Id = supplier, Code = $"SUP-{suffix}", CompanyName = "Supplier" });
-            catalog.ItemSuppliers.Add(new ItemSupplier { ItemId = raw, SupplierId = supplier });
-            await catalog.SaveChangesAsync();
-            var manufacturing = scope.ServiceProvider.GetRequiredService<BomDbContext>();
-            manufacturing.Boms.Add(new Bom { Id = bom, ProductId = finished, Code = $"B-{suffix}", Version = 1,
-                BaseQuantity = 1, BaseUnitId = unit, Status = BomStatus.Draft,
-                Lines = [new BomLine { Id = Guid.NewGuid(), Position = 1, ComponentItemId = raw, Quantity = 2, UnitId = unit }] });
-            await manufacturing.SaveChangesAsync();
-            var released = await manufacturing.Boms.SingleAsync(x => x.Id == bom);
-            released.Status = BomStatus.Released;
-            released.IsDefault = true;
-            await manufacturing.SaveChangesAsync();
-            var sales = scope.ServiceProvider.GetRequiredService<SalesDbContext>();
-            sales.Customers.Add(new Customer { Id = customer, Code = $"C-{suffix}", CompanyName = "Customer" });
-            sales.Orders.Add(new SalesOrder { Id = Guid.NewGuid(), Number = $"SO-{suffix}", CustomerId = customer,
-                CustomerCode = $"C-{suffix}", CustomerName = "Customer", WarehouseId = main, WarehouseCode = $"MAIN-{suffix}",
-                Currency = "TRY", OrderDate = Start, ExpectedDate = Start.AddDays(5), Status = SalesStatus.Confirmed,
-                CreatedByUserId = adminId, Lines = [new SalesLine { Id = line, Position = 1, ItemId = finished,
-                    Sku = $"FIN-{suffix}", UnitId = unit, UnitCode = $"EA-{suffix}", Quantity = 6 }] });
-            await sales.SaveChangesAsync();
-            var inventory = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
-            inventory.Balances.AddRange(new StockBalance { ItemId = finished, WarehouseId = main, OnHand = 2 },
-                new StockBalance { ItemId = finished, WarehouseId = other, OnHand = 100 });
-            await inventory.SaveChangesAsync();
-            var procurement = scope.ServiceProvider.GetRequiredService<ProcurementDbContext>();
-            procurement.Orders.Add(new PurchaseOrder { Id = Guid.NewGuid(), Number = $"PO-{suffix}", SupplierId = supplier,
-                SupplierCode = $"SUP-{suffix}", SupplierName = "Supplier", WarehouseId = main, WarehouseCode = $"MAIN-{suffix}",
-                Currency = "TRY", OrderDate = Start, ExpectedDate = Start.AddDays(6), Status = PurchaseStatus.Confirmed,
-                CreatedByUserId = adminId, Lines = [new PurchaseLine { Id = Guid.NewGuid(), Position = 1, ItemId = raw,
-                    Sku = $"RAW-{suffix}", UnitId = unit, UnitCode = $"EA-{suffix}", Quantity = 6 }] });
-            await procurement.SaveChangesAsync();
-            var planning = scope.ServiceProvider.GetRequiredService<PlanningDbContext>();
-            planning.Policies.AddRange(new ItemPlanningPolicy { ItemId = finished, ProductionLeadDays = 2 },
-                new ItemPlanningPolicy { ItemId = raw, PurchaseLeadDays = 5, PreferredSupplierId = supplier });
-            await planning.SaveChangesAsync();
+            await database.DisposeAsync();
+            throw;
         }
-        Assert.Equal(HttpStatusCode.OK, (await Send(admin, HttpMethod.Post, "/api/auth/login", new { email = $"plan-admin-{suffix}@example.test", password })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Send(viewer, HttpMethod.Post, "/api/auth/login", new { email = $"plan-viewer-{suffix}@example.test", password })).StatusCode);
-        return new Setup(factory, admin, viewer, finished, raw, main, supplier, bom, line, unit,
-            suffix, adminId, testConnection, databaseName);
     }
     private sealed record Setup(WebApplicationFactory<Program> Factory, HttpClient Admin, HttpClient Viewer,
         Guid Finished, Guid Raw, Guid Main, Guid Supplier, Guid Bom, Guid SalesLine, Guid Unit,
         string Suffix, Guid AdminId,
-        string TestConnection, string DatabaseName) : IAsyncDisposable
+        IsolatedPostgresDatabase Database) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
             Admin.Dispose(); Viewer.Dispose(); await Factory.DisposeAsync();
-            NpgsqlConnection.ClearAllPools();
-            var builder = new NpgsqlConnectionStringBuilder(TestConnection) { Database = "postgres" };
-            await using var connection = new NpgsqlConnection(builder.ConnectionString);
-            await connection.OpenAsync();
-            await using var drop = new NpgsqlCommand($"DROP DATABASE \"{DatabaseName}\" WITH (FORCE)", connection);
-            await drop.ExecuteNonQueryAsync();
+            await Database.DisposeAsync();
         }
     }
 }

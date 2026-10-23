@@ -127,49 +127,58 @@ public class ProcurementApiTests
     }
     private static async Task<Setup> SetupAsync()
     {
-        var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        var database = await IsolatedPostgresDatabase.CreateAsync();
+        try
         {
-            builder.UseSetting("ConnectionStrings:Postgres", Environment.GetEnvironmentVariable("URETIMERP_TEST_POSTGRES"));
-            builder.UseSetting("Bootstrap:Enabled", "false");
-        });
-        var admin = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
-        var viewer = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
-        await factory.CreateClient().GetAsync("/health");
-        var suffix = Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
-        var raw = Guid.NewGuid(); var other = Guid.NewGuid(); var unit = Guid.NewGuid();
-        var supplier = Guid.NewGuid(); var warehouse = Guid.NewGuid();
-        const string password = "StrongPassword123!";
-        using (var scope = factory.Services.CreateScope())
-        {
-            var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
-            foreach (var (email, role) in new[] { ($"buy-admin-{suffix}@example.test", IdentitySetup.AdminRole),
-                ($"buy-viewer-{suffix}@example.test", IdentitySetup.ViewerRole) })
+            var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             {
-                var user = new AppUser { UserName = email, Email = email, EmailConfirmed = true };
-                Assert.True((await users.CreateAsync(user, password)).Succeeded);
-                Assert.True((await users.AddToRoleAsync(user, role)).Succeeded);
+                builder.UseSetting("ConnectionStrings:Postgres", database.ConnectionString);
+                builder.UseSetting("Bootstrap:Enabled", "false");
+            });
+            var admin = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+            var viewer = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+            await factory.CreateClient().GetAsync("/health");
+            var suffix = Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
+            var raw = Guid.NewGuid(); var other = Guid.NewGuid(); var unit = Guid.NewGuid();
+            var supplier = Guid.NewGuid(); var warehouse = Guid.NewGuid();
+            const string password = "StrongPassword123!";
+            using (var scope = factory.Services.CreateScope())
+            {
+                var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+                foreach (var (email, role) in new[] { ($"buy-admin-{suffix}@example.test", IdentitySetup.AdminRole),
+                    ($"buy-viewer-{suffix}@example.test", IdentitySetup.ViewerRole) })
+                {
+                    var user = new AppUser { UserName = email, Email = email, EmailConfirmed = true };
+                    Assert.True((await users.CreateAsync(user, password)).Succeeded);
+                    Assert.True((await users.AddToRoleAsync(user, role)).Succeeded);
+                }
+                var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+                catalog.Units.Add(new Unit { Id = unit, Code = $"KG-{suffix}", Name = "Kilogram", Symbol = "kg" });
+                catalog.Items.AddRange(new Item { Id = raw, Sku = $"RAW-{suffix}", Name = "Raw", Kind = ItemKind.RawMaterial, BaseUnitId = unit },
+                    new Item { Id = other, Sku = $"OTHER-{suffix}", Name = "Other", Kind = ItemKind.Consumable, BaseUnitId = unit });
+                catalog.Suppliers.Add(new Supplier { Id = supplier, Code = $"SUP-{suffix}", CompanyName = "Test supplier" });
+                catalog.Warehouses.Add(new Warehouse { Id = warehouse, Code = $"WH-{suffix}", Name = "Warehouse" });
+                catalog.ItemSuppliers.AddRange(new ItemSupplier { ItemId = raw, SupplierId = supplier },
+                    new ItemSupplier { ItemId = other, SupplierId = supplier });
+                await catalog.SaveChangesAsync();
             }
-            var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
-            catalog.Units.Add(new Unit { Id = unit, Code = $"KG-{suffix}", Name = "Kilogram", Symbol = "kg" });
-            catalog.Items.AddRange(new Item { Id = raw, Sku = $"RAW-{suffix}", Name = "Raw", Kind = ItemKind.RawMaterial, BaseUnitId = unit },
-                new Item { Id = other, Sku = $"OTHER-{suffix}", Name = "Other", Kind = ItemKind.Consumable, BaseUnitId = unit });
-            catalog.Suppliers.Add(new Supplier { Id = supplier, Code = $"SUP-{suffix}", CompanyName = "Test supplier" });
-            catalog.Warehouses.Add(new Warehouse { Id = warehouse, Code = $"WH-{suffix}", Name = "Warehouse" });
-            catalog.ItemSuppliers.AddRange(new ItemSupplier { ItemId = raw, SupplierId = supplier },
-                new ItemSupplier { ItemId = other, SupplierId = supplier });
-            await catalog.SaveChangesAsync();
+            Assert.Equal(HttpStatusCode.OK, (await Send(admin, "/api/auth/login", new { email = $"buy-admin-{suffix}@example.test", password })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Send(viewer, "/api/auth/login", new { email = $"buy-viewer-{suffix}@example.test", password })).StatusCode);
+            return new Setup(factory, admin, viewer, database, raw, other, unit, supplier, warehouse, suffix);
         }
-        Assert.Equal(HttpStatusCode.OK, (await Send(admin, "/api/auth/login", new { email = $"buy-admin-{suffix}@example.test", password })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Send(viewer, "/api/auth/login", new { email = $"buy-viewer-{suffix}@example.test", password })).StatusCode);
-        return new Setup(factory, admin, viewer, raw, other, unit, supplier, warehouse, suffix);
+        catch
+        {
+            await database.DisposeAsync();
+            throw;
+        }
     }
     private sealed record Csrf(string Token);
-    private sealed record Setup(WebApplicationFactory<Program> Factory, HttpClient Admin, HttpClient Viewer,
+    private sealed record Setup(WebApplicationFactory<Program> Factory, HttpClient Admin, HttpClient Viewer, IsolatedPostgresDatabase Database,
         Guid Raw, Guid Other, Guid Unit, Guid Supplier, Guid Warehouse, string Suffix) : IAsyncDisposable
     {
         public PurchaseWrite Write() => new(Key(), $"PO-{Guid.NewGuid():N}", Supplier,
             new DateOnly(2026, 10, 23), new DateOnly(2026, 11, 1), Warehouse, "TRY", "Integration test",
             [new PurchaseLineWrite(Raw, 10, Unit, 2), new PurchaseLineWrite(Other, 5, Unit, 3)]);
-        public async ValueTask DisposeAsync() { Admin.Dispose(); Viewer.Dispose(); await Factory.DisposeAsync(); }
+        public async ValueTask DisposeAsync() { Admin.Dispose(); Viewer.Dispose(); await Factory.DisposeAsync(); await Database.DisposeAsync(); }
     }
 }

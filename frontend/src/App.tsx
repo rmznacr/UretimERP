@@ -8,6 +8,7 @@ import ProcurementPage from './ProcurementPage'
 import CustomersPage from './CustomersPage'
 import SalesOrdersPage from './SalesOrdersPage'
 import PlanningPage from './PlanningPage'
+import DashboardPage from './DashboardPage'
 import './style.css'
 
 const modules = ['Overview', 'Products', 'Units', 'Warehouses', 'Suppliers', 'Customers', 'Bills of Materials', 'Production Orders', 'Purchase Orders', 'Sales Orders', 'Inventory', 'Planning', 'Audit']
@@ -50,7 +51,7 @@ export default function App() {
       <div className="sidebar-bottom"><div className="avatar">{session.email.charAt(0).toUpperCase()}</div>
         <div className="account"><strong>{session.email}</strong><span>{session.roles.join(', ')}</span></div></div></aside>
     <main className="content"><header><span>Workspace / {page}</span><button className="sign-out" onClick={signOut}>Sign out</button></header>
-      <div className="content-inner">{resource ? <CatalogPage key={resource} resource={resource} canWrite={session.roles.includes('Admin')} /> : page === 'Customers' ? <CustomersPage canWrite={session.roles.includes('Admin')} /> : page === 'Bills of Materials' ? <BomPage canWrite={session.roles.includes('Admin')} /> : page === 'Production Orders' ? <ProductionOrdersPage canWrite={session.roles.includes('Admin')} /> : page === 'Purchase Orders' ? <ProcurementPage canWrite={session.roles.includes('Admin')} /> : page === 'Sales Orders' ? <SalesOrdersPage canWrite={session.roles.includes('Admin')} /> : page === 'Inventory' ? <InventoryPage canWrite={session.roles.includes('Admin')} /> : page === 'Planning' ? <PlanningPage canWrite={session.roles.includes('Admin')} /> : <>
+      <div className="content-inner">{page === 'Overview' ? <DashboardPage /> : resource ? <CatalogPage key={resource} resource={resource} canWrite={session.roles.includes('Admin')} /> : page === 'Customers' ? <CustomersPage canWrite={session.roles.includes('Admin')} /> : page === 'Bills of Materials' ? <BomPage canWrite={session.roles.includes('Admin')} /> : page === 'Production Orders' ? <ProductionOrdersPage canWrite={session.roles.includes('Admin')} /> : page === 'Purchase Orders' ? <ProcurementPage canWrite={session.roles.includes('Admin')} /> : page === 'Sales Orders' ? <SalesOrdersPage canWrite={session.roles.includes('Admin')} /> : page === 'Inventory' ? <InventoryPage canWrite={session.roles.includes('Admin')} /> : page === 'Planning' ? <PlanningPage canWrite={session.roles.includes('Admin')} /> : <>
         <p className="eyebrow">{page === 'Overview' ? 'WORKSPACE' : 'PLANNED MODULE'}</p><h1>{page}</h1>
         <section className="empty-state"><div className="empty-icon">◇</div>
           <h2>{page === 'Overview' ? 'Your workspace is ready' : `${page} is not implemented yet`}</h2>

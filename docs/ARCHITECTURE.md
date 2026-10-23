@@ -12,14 +12,14 @@ flowchart TB
   API --> PUR[Procurement]
   API --> MFG[Manufacturing]
   API --> INV[Inventory]
-  API --> AUD[Audit & Reporting]
+  API --> REP[Reporting]
   CAT --> DB[(PostgreSQL)]
   AUTH --> DB
   SALES --> DB
   PUR --> DB
   MFG --> DB
   INV --> DB
-  AUD --> DB
+  REP --> DB
 ```
 
 ## Sınırlandırılmış modüller
@@ -31,6 +31,7 @@ flowchart TB
 | Procurement | tedarik siparişi ve mal kabul | orders, lines, events |
 | Manufacturing | BOM sürümü, operasyon, üretim emri | bom revisions, work orders, completions |
 | Inventory | stok ledger, rezervasyon, transfer | stock entries, reservations |
+| Reporting | modül verilerinden salt okunur panel, sayfalı rapor ve CSV | yeni tablo yok; mevcut tabloları yalnız okur |
 | Audit | iş aksiyonları ve aktör kayıtları | audit entries |
 
 ## İşlem (transaction) sınırları

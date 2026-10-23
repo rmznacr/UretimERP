@@ -1,6 +1,6 @@
 # UretimERP — Manufacturing Resource Planning
 
-**Status: Milestone M7 material requirements planning.** The ASP.NET Core 10 API, React/TypeScript web client, PostgreSQL Identity, Catalog, Manufacturing, Inventory, Production Orders, Procurement, Sales and Planning schemas, and CI are implemented.
+**Status: Milestone M8 in progress (M8A reporting verified).** The ASP.NET Core 10 API, React/TypeScript web client, PostgreSQL Identity, Catalog, Manufacturing, Inventory, Production Orders, Procurement, Sales and Planning schemas, and CI are implemented.
 
 This portfolio project follows a small furniture factory from customer order through materials, production and delivery. The architecture is a modular monolith: one API, one PostgreSQL database and a separate web client. M1 established login and role enforcement; M2 added master data; M3 added versioned Bills of Materials; M4 added the stock ledger; M5 added production orders; M6 added purchase receipts and sales shipments; M7 calculates daily material needs and traceable proposals.
 
@@ -59,7 +59,7 @@ npm run build
 npm run test
 ```
 
-Integration tests require an **isolated test database**. Set `URETIMERP_TEST_POSTGRES` to its connection string before `dotnet test`; otherwise the PostgreSQL tests are reported as skipped. Tests create synthetic users and Catalog records. Do not point them at a shared or production database. CI supplies a temporary PostgreSQL service and runs the integration tests.
+Integration tests require a PostgreSQL connection named for testing. Set `URETIMERP_TEST_POSTGRES` before `dotnet test`; otherwise the PostgreSQL tests are reported as skipped. Each test creates and drops its own temporary database, so the configured database is only a guarded connection target and is never cleared. The configured name must contain `test`; the role needs CREATE DATABASE privilege. Do not point tests at a production server. CI supplies a temporary PostgreSQL service and runs the integration tests.
 
 Local M1 verification on 2026-10-22: restore/build, one unit test and one real PostgreSQL integration test passed; frontend install, lint, build and two component tests passed. `npm ci` reported zero known vulnerabilities. The committed `InitialIdentity` migration was applied to an isolated `uretimerp_test` database, and live API requests confirmed first Admin creation, login failures and success, Admin access, CSRF, logout, health and OpenAPI. The integration test confirmed Viewer access is denied. The separate `uretimerp` development database was left without Identity tables or test users. See the [M1 checklist](docs/ROADMAP.md).
 
@@ -146,6 +146,14 @@ An Admin sets optional per-item purchase/production lead days and runs `POST /ap
 Each run uses one PostgreSQL repeatable-read source snapshot and saves its hash, version, actor, daily results, warnings and source paths. Results are immutable. Depots are planned independently, and the API rejects pooling; no stock transfer is assumed. Confirmed purchases and released work-order outputs become available only on their expected date. Sales allocations and work-order material reservations are checked against Inventory and counted once. Missing lead time or BOM produces an explicit warning rather than an invented dated proposal; late releases remain visible. A recommendation never creates a real purchase or production order. Calendar days are used; holidays, capacity, costs and automatic conversion remain outside M7. See [ADR-0010](docs/decisions/0010-m7-planning-netting-and-snapshot.md).
 
 The M7 verification uses the isolated real PostgreSQL 17.11 `uretimerp_m7_test` database. The Planning API integration fixture creates a further temporary database per test and removes it afterward. Backend: 35 unit and 16 integration tests passed, none skipped. Frontend: 19 component tests passed; lint and build passed. The Planning migration `20261023171301_InitialPlanning` is applied and EF reports no model drift. A real browser showed confirmed sales demand flowing into a saved plan, a 6-unit production proposal, a 12-unit purchase proposal with two demand paths, and a late-release warning on a clean temporary test database. The [M7 checklist](docs/ROADMAP.md) records verification details. The development database was not changed.
+
+## M8 reporting (M8A)
+
+The Overview page reads live PostgreSQL aggregates for sales, purchasing, inventory, production and the latest saved MRP run. It includes order trends, production and receipt charts, current stock distribution, proposal counts and status breakdowns. Admin and Viewer can read six paged report families under `/api/reports`: `sales`, `purchases`, `balances`, `movements`, `production` and `recommendations`. Each has a `/csv` export with UTF-8 BOM and spreadsheet formula protection. Filters include dates, item and warehouse IDs; status, date/number/amount sorting and direction apply where meaningful. The CSV export fetches bounded 500-row pages.
+
+Sales and purchase amounts are **ordered amounts**, grouped by currency. They are neither recognized revenue nor booked expense. Quantities are grouped by item base unit when aggregated. Date filters select the order date for sales/purchasing, creation date for production, movement time for stock entries and need date for recommendations. Current stock is not a historical as-of report. See [ADR-0011](docs/decisions/0011-m8-reporting-read-model.md).
+
+M8A verification on real PostgreSQL 17.11: 35 backend unit, 17 integration and 21 frontend component tests passed with no skips; backend/frontend builds and frontend lint passed. Integration fixtures now use a disposable database per test. Two full 16-test runs before the reporting test was added passed in different orders, leaving zero temporary databases. M8B security, audit, observability, performance and backup work, and M8C release work remain open in the [M8 checklist](docs/ROADMAP.md).
 
 ## Repository layout
 

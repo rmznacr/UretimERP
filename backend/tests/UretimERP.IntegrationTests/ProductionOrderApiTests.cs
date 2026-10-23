@@ -173,56 +173,65 @@ public class ProductionOrderApiTests
     }
     private static async Task<Setup> SetupAsync()
     {
-        var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        var database = await IsolatedPostgresDatabase.CreateAsync();
+        try
         {
-            builder.UseSetting("ConnectionStrings:Postgres", Environment.GetEnvironmentVariable("URETIMERP_TEST_POSTGRES"));
-            builder.UseSetting("Bootstrap:Enabled", "false");
-        });
-        var admin = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
-        var viewer = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
-        await factory.CreateClient().GetAsync("/health");
-        var suffix = Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
-        var product = Guid.NewGuid(); var raw = Guid.NewGuid(); var semi = Guid.NewGuid(); var unit = Guid.NewGuid();
-        var source = Guid.NewGuid(); var target = Guid.NewGuid(); var bomId = Guid.NewGuid(); var draftId = Guid.NewGuid();
-        const string password = "StrongPassword123!";
-        using (var scope = factory.Services.CreateScope())
-        {
-            var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
-            foreach (var (email, role) in new[] { ($"po-admin-{suffix}@example.test", IdentitySetup.AdminRole),
-                ($"po-viewer-{suffix}@example.test", IdentitySetup.ViewerRole) })
+            var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             {
-                var user = new AppUser { UserName = email, Email = email, EmailConfirmed = true };
-                Assert.True((await users.CreateAsync(user, password)).Succeeded);
-                Assert.True((await users.AddToRoleAsync(user, role)).Succeeded);
-            }
-            var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
-            catalog.Units.Add(new Unit { Id = unit, Code = $"KG-{suffix}", Name = "Kilogram", Symbol = "kg" });
-            catalog.Items.AddRange(new Item { Id = product, Sku = $"PROD-{suffix}", Name = "Product", Kind = ItemKind.FinishedProduct, BaseUnitId = unit },
-                new Item { Id = raw, Sku = $"RAW-{suffix}", Name = "Raw", Kind = ItemKind.RawMaterial, BaseUnitId = unit },
-                new Item { Id = semi, Sku = $"SEMI-{suffix}", Name = "Semi", Kind = ItemKind.SemiFinished, BaseUnitId = unit });
-            catalog.Warehouses.AddRange(new Warehouse { Id = source, Code = $"SRC-{suffix}", Name = "Source" },
-                new Warehouse { Id = target, Code = $"DST-{suffix}", Name = "Target" });
-            await catalog.SaveChangesAsync();
-            var bomDb = scope.ServiceProvider.GetRequiredService<BomDbContext>();
-            var now = DateTime.UtcNow;
-            var released = new Bom { Id = bomId, ProductId = product, Code = $"BOM-{suffix}", Version = 1,
-                BaseQuantity = 1m, BaseUnitId = unit, Status = BomStatus.Draft, CreatedAtUtc = now, UpdatedAtUtc = now,
-                Lines = [new BomLine { Id = Guid.NewGuid(), Position = 1, ComponentItemId = raw, Quantity = 2m, UnitId = unit },
-                    new BomLine { Id = Guid.NewGuid(), Position = 2, ComponentItemId = semi, Quantity = 1m, UnitId = unit }] };
-            bomDb.Boms.AddRange(released,
-                new Bom { Id = draftId, ProductId = product, Code = $"BOM-{suffix}", Version = 3,
+                builder.UseSetting("ConnectionStrings:Postgres", database.ConnectionString);
+                builder.UseSetting("Bootstrap:Enabled", "false");
+            });
+            var admin = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+            var viewer = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+            await factory.CreateClient().GetAsync("/health");
+            var suffix = Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
+            var product = Guid.NewGuid(); var raw = Guid.NewGuid(); var semi = Guid.NewGuid(); var unit = Guid.NewGuid();
+            var source = Guid.NewGuid(); var target = Guid.NewGuid(); var bomId = Guid.NewGuid(); var draftId = Guid.NewGuid();
+            const string password = "StrongPassword123!";
+            using (var scope = factory.Services.CreateScope())
+            {
+                var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+                foreach (var (email, role) in new[] { ($"po-admin-{suffix}@example.test", IdentitySetup.AdminRole),
+                    ($"po-viewer-{suffix}@example.test", IdentitySetup.ViewerRole) })
+                {
+                    var user = new AppUser { UserName = email, Email = email, EmailConfirmed = true };
+                    Assert.True((await users.CreateAsync(user, password)).Succeeded);
+                    Assert.True((await users.AddToRoleAsync(user, role)).Succeeded);
+                }
+                var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+                catalog.Units.Add(new Unit { Id = unit, Code = $"KG-{suffix}", Name = "Kilogram", Symbol = "kg" });
+                catalog.Items.AddRange(new Item { Id = product, Sku = $"PROD-{suffix}", Name = "Product", Kind = ItemKind.FinishedProduct, BaseUnitId = unit },
+                    new Item { Id = raw, Sku = $"RAW-{suffix}", Name = "Raw", Kind = ItemKind.RawMaterial, BaseUnitId = unit },
+                    new Item { Id = semi, Sku = $"SEMI-{suffix}", Name = "Semi", Kind = ItemKind.SemiFinished, BaseUnitId = unit });
+                catalog.Warehouses.AddRange(new Warehouse { Id = source, Code = $"SRC-{suffix}", Name = "Source" },
+                    new Warehouse { Id = target, Code = $"DST-{suffix}", Name = "Target" });
+                await catalog.SaveChangesAsync();
+                var bomDb = scope.ServiceProvider.GetRequiredService<BomDbContext>();
+                var now = DateTime.UtcNow;
+                var released = new Bom { Id = bomId, ProductId = product, Code = $"BOM-{suffix}", Version = 1,
                     BaseQuantity = 1m, BaseUnitId = unit, Status = BomStatus.Draft, CreatedAtUtc = now, UpdatedAtUtc = now,
-                    Lines = [new BomLine { Id = Guid.NewGuid(), Position = 1, ComponentItemId = raw, Quantity = 1m, UnitId = unit }] });
-            await bomDb.SaveChangesAsync();
-            released.Status = BomStatus.Released;
-            await bomDb.SaveChangesAsync();
+                    Lines = [new BomLine { Id = Guid.NewGuid(), Position = 1, ComponentItemId = raw, Quantity = 2m, UnitId = unit },
+                        new BomLine { Id = Guid.NewGuid(), Position = 2, ComponentItemId = semi, Quantity = 1m, UnitId = unit }] };
+                bomDb.Boms.AddRange(released,
+                    new Bom { Id = draftId, ProductId = product, Code = $"BOM-{suffix}", Version = 3,
+                        BaseQuantity = 1m, BaseUnitId = unit, Status = BomStatus.Draft, CreatedAtUtc = now, UpdatedAtUtc = now,
+                        Lines = [new BomLine { Id = Guid.NewGuid(), Position = 1, ComponentItemId = raw, Quantity = 1m, UnitId = unit }] });
+                await bomDb.SaveChangesAsync();
+                released.Status = BomStatus.Released;
+                await bomDb.SaveChangesAsync();
+            }
+            Assert.Equal(HttpStatusCode.OK, (await Send(admin, "/api/auth/login", new { email = $"po-admin-{suffix}@example.test", password })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Send(viewer, "/api/auth/login", new { email = $"po-viewer-{suffix}@example.test", password })).StatusCode);
+            return new Setup(factory, admin, viewer, database, product, raw, semi, unit, source, target, bomId, draftId, $"BOM-{suffix}");
         }
-        Assert.Equal(HttpStatusCode.OK, (await Send(admin, "/api/auth/login", new { email = $"po-admin-{suffix}@example.test", password })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Send(viewer, "/api/auth/login", new { email = $"po-viewer-{suffix}@example.test", password })).StatusCode);
-        return new Setup(factory, admin, viewer, product, raw, semi, unit, source, target, bomId, draftId, $"BOM-{suffix}");
+        catch
+        {
+            await database.DisposeAsync();
+            throw;
+        }
     }
     private sealed record Csrf(string Token);
-    private sealed record Setup(WebApplicationFactory<Program> Factory, HttpClient Admin, HttpClient Viewer,
+    private sealed record Setup(WebApplicationFactory<Program> Factory, HttpClient Admin, HttpClient Viewer, IsolatedPostgresDatabase Database,
         Guid Product, Guid Raw, Guid Semi, Guid Unit, Guid Source, Guid Target, Guid Bom, Guid DraftBom, string BomCode) : IAsyncDisposable
     {
         public ProductionOrderWrite Write(decimal quantity) => new(Key(), $"WO-{Guid.NewGuid():N}", Product, Bom, quantity,
@@ -233,6 +242,6 @@ public class ProductionOrderApiTests
                 new StockWrite(Key(), item, Source, amount, Unit, "Production test opening", null));
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
-        public async ValueTask DisposeAsync() { Admin.Dispose(); Viewer.Dispose(); await Factory.DisposeAsync(); }
+        public async ValueTask DisposeAsync() { Admin.Dispose(); Viewer.Dispose(); await Factory.DisposeAsync(); await Database.DisposeAsync(); }
     }
 }
