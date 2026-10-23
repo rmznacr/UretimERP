@@ -125,6 +125,12 @@ public class CatalogApiTests
         db.ItemSuppliers.Add(new ItemSupplier { ItemId = item.Id, SupplierId = Guid.NewGuid() });
         var relationError = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
         Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, ((PostgresException)relationError.InnerException!).SqlState);
+        var audit = await db.ItemAuditEvents.AsNoTracking().Where(x => x.ItemId == item.Id)
+            .OrderBy(x => x.OccurredAtUtc).ToListAsync();
+        Assert.Equal(new[] { "Created", "Updated" }, audit.Select(x => x.Kind));
+        Assert.All(audit, x => { Assert.NotEqual(Guid.Empty, x.ActorUserId); Assert.Equal(item.Sku, x.SourceReference); });
+        await Assert.ThrowsAnyAsync<Exception>(() => db.Database.ExecuteSqlInterpolatedAsync(
+            $"DELETE FROM catalog.\"ItemAuditEvents\" WHERE \"Id\" = {audit[0].Id}"));
     }
 
     private static async Task<HttpResponseMessage> LoginAsync(HttpClient client, string email, string password) =>

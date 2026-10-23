@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Diagnostics.Metrics;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -58,8 +59,23 @@ public class ReportingApiTests
         login.Headers.Add("X-CSRF-TOKEN", token!.Token);
         Assert.Equal(HttpStatusCode.OK, (await viewer.SendAsync(login)).StatusCode);
 
+        var databaseMeasurements = 0;
+        var requestMeasurements = 0;
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, meter) =>
+        {
+            if (instrument.Meter.Name == "UretimERP.Api") meter.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<double>((instrument, _, _, _) =>
+        {
+            if (instrument.Name == "db.client.duration") Interlocked.Increment(ref databaseMeasurements);
+            if (instrument.Name == "http.server.duration") Interlocked.Increment(ref requestMeasurements);
+        });
+        listener.Start();
         var dashboardResponse = await viewer.GetAsync("/api/reports/dashboard");
         Assert.Equal(HttpStatusCode.OK, dashboardResponse.StatusCode);
+        Assert.True(databaseMeasurements > 0);
+        Assert.True(requestMeasurements > 0);
         var dashboard = await dashboardResponse.Content.ReadFromJsonAsync<DashboardReport>();
         Assert.Equal(1, dashboard!.SalesOrders);
         Assert.Equal(25, Assert.Single(dashboard.SalesOrderAmounts).Amount);

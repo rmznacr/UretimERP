@@ -152,8 +152,12 @@ M3 doğrulama notu: `20261023091401_InitialBom` ve `20261023092212_CatalogBomInt
 
 ### M8B ve M8C
 
-- [ ] Güvenlik ve bağımlılık denetimi; eksik audit noktaları; ölçüm/log ve correlation ID.
-- [ ] Gerçek PostgreSQL performans ölçümü, EXPLAIN ANALYZE, migration/model/mutabakat ve backup/restore doğrulaması.
+- [x] Güvenlik ve bağımlılık denetimi tamamlandı; ürün değişikliği/BOM release için transaction içinde append-only audit, login rate limit, HTTPS/HSTS ve güvenilir proxy ayarı eklendi. Bulgular [M8 güvenlik raporunda](M8_SECURITY_REVIEW.md).
+- [x] Yapılandırılmış HTTP logları, correlation ID, HTTP/DB/MRP ölçümleri ve readiness endpoint eklendi; gerçek testte ölçüm olayları gözlendi.
+- [x] Gerçek PostgreSQL performans senaryosu 900 ürün ve 600 BOM ile 3 MRP + 5 okuma tekrarı; ortalama/p95 ve EXPLAIN ANALYZE [performans raporunda](M8_PERFORMANCE.md).
+- [x] Tüm 11 migration temiz izole DB'de uygulandı; sekiz EF context modelinde bekleyen değişiklik yok. Ledger/rezervasyon ve MRP değişmezliği mevcut PostgreSQL regresyon testleriyle doğrulandı.
+- [x] pg_dump/pg_restore 17.11 yeni izole veritabanında doğrulandı; aynı hedefe tekrar restore reddedildi. [Operasyon belgesi](OPERATIONS.md).
+- [x] M8B kapısı: backend 35 birim + 19 gerçek PostgreSQL entegrasyon testi, frontend 21 component testi; build/lint ve 4 belge fixture testi geçti, skip 0.
 - [ ] GitHub Actions, Git/secret denetimi, tam tarayıcı E2E, portföy README ve son regresyon.
 - [ ] M8A/M8B/M8C anlamlı commit'leri ve temiz çalışma ağacı.
 

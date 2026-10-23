@@ -69,6 +69,38 @@ namespace UretimERP.Modules.Catalog.Migrations
                         });
                 });
 
+            modelBuilder.Entity("UretimERP.Modules.Catalog.ItemAuditEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SourceReference")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId", "OccurredAtUtc");
+
+                    b.ToTable("ItemAuditEvents", "catalog");
+                });
+
             modelBuilder.Entity("UretimERP.Modules.Catalog.ItemSupplier", b =>
                 {
                     b.Property<Guid>("ItemId")
@@ -204,6 +236,15 @@ namespace UretimERP.Modules.Catalog.Migrations
                         .IsRequired();
 
                     b.Navigation("BaseUnit");
+                });
+
+            modelBuilder.Entity("UretimERP.Modules.Catalog.ItemAuditEvent", b =>
+                {
+                    b.HasOne("UretimERP.Modules.Catalog.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("UretimERP.Modules.Catalog.ItemSupplier", b =>

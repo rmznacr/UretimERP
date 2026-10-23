@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using System.Security.Claims;
 
 namespace UretimERP.Modules.Catalog;
 
@@ -32,10 +33,10 @@ public static class CatalogModule
         catalog.MapGet("/items", (CatalogService service, string? search = null, ItemKind? kind = null, bool? active = null, int page = 1, int pageSize = 20) =>
             Run(() => service.ListItemsAsync(search, kind, active, page, pageSize)));
         catalog.MapGet("/items/{id:guid}", (Guid id, CatalogService service) => Run(() => service.GetItemAsync(id)));
-        catalog.MapPost("/items", (ItemWrite request, CatalogService service) =>
-            Run(() => service.CreateItemAsync(request), "/api/catalog/items", (ItemDto x) => x.Id)).SecureWrite();
-        catalog.MapPut("/items/{id:guid}", (Guid id, ItemWrite request, CatalogService service) =>
-            Run(() => service.UpdateItemAsync(id, request))).SecureWrite();
+        catalog.MapPost("/items", (ItemWrite request, CatalogService service, ClaimsPrincipal user) =>
+            Run(() => service.CreateItemAsync(request, Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!)), "/api/catalog/items", (ItemDto x) => x.Id)).SecureWrite();
+        catalog.MapPut("/items/{id:guid}", (Guid id, ItemWrite request, CatalogService service, ClaimsPrincipal user) =>
+            Run(() => service.UpdateItemAsync(id, request, Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!)))).SecureWrite();
 
         catalog.MapGet("/warehouses", (CatalogService service, string? search = null, bool? active = null, int page = 1, int pageSize = 20) =>
             Run(() => service.ListWarehousesAsync(search, active, page, pageSize)));

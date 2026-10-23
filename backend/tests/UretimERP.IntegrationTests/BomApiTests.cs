@@ -44,6 +44,16 @@ public class BomApiTests
         Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(admin, HttpMethod.Put, $"/api/boms/{semiBom.Id}", edit)).StatusCode);
         semiBom = await TransitionAsync(admin, semiBom, "release", true);
         Assert.Equal(BomStatus.Released, semiBom.Status);
+        using (var auditScope = setup.Factory.Services.CreateScope())
+        {
+            var auditDb = auditScope.ServiceProvider.GetRequiredService<BomDbContext>();
+            var audit = await auditDb.BomAuditEvents.AsNoTracking().SingleAsync(x => x.BomId == semiBom.Id);
+            Assert.Equal("Released", audit.Kind);
+            Assert.NotEqual(Guid.Empty, audit.ActorUserId);
+            Assert.Equal($"{semiBom.Code}:{semiBom.Version}", audit.SourceReference);
+            await Assert.ThrowsAnyAsync<Exception>(() => auditDb.Database.ExecuteSqlInterpolatedAsync(
+                $"DELETE FROM manufacturing.\"BomAuditEvents\" WHERE \"Id\" = {audit.Id}"));
+        }
         Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(admin, HttpMethod.Put, $"/api/boms/{semiBom.Id}", edit with { Revision = semiBom.Revision })).StatusCode);
         var otherUnitResponse = await SendAsync(admin, HttpMethod.Post, "/api/catalog/units",
             new UnitWrite($"M-{suffix}", "Metre", "m", true));

@@ -13,8 +13,14 @@ using UretimERP.Modules.Procurement;
 using UretimERP.Modules.Sales;
 using UretimERP.Modules.Planning;
 using UretimERP.Modules.Reporting;
+using UretimERP.Api;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
+using System.Net;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
 var connectionString = builder.Configuration.GetConnectionString("Postgres")
     ?? throw new InvalidOperationException("ConnectionStrings:Postgres is required.");
 
@@ -27,6 +33,29 @@ builder.Services.AddProcurementModule(connectionString);
 builder.Services.AddSalesModule(connectionString);
 builder.Services.AddPlanningModule(connectionString);
 builder.Services.AddReportingModule();
+builder.Services.AddSingleton<QueryTimingInterceptor>();
+builder.Services.ConfigureDbContext<IdentityDbContext>((sp, options) => options.AddInterceptors(sp.GetRequiredService<QueryTimingInterceptor>()));
+builder.Services.ConfigureDbContext<CatalogDbContext>((sp, options) => options.AddInterceptors(sp.GetRequiredService<QueryTimingInterceptor>()));
+builder.Services.ConfigureDbContext<BomDbContext>((sp, options) => options.AddInterceptors(sp.GetRequiredService<QueryTimingInterceptor>()));
+builder.Services.ConfigureDbContext<InventoryDbContext>((sp, options) => options.AddInterceptors(sp.GetRequiredService<QueryTimingInterceptor>()));
+builder.Services.ConfigureDbContext<ProductionOrderDbContext>((sp, options) => options.AddInterceptors(sp.GetRequiredService<QueryTimingInterceptor>()));
+builder.Services.ConfigureDbContext<ProcurementDbContext>((sp, options) => options.AddInterceptors(sp.GetRequiredService<QueryTimingInterceptor>()));
+builder.Services.ConfigureDbContext<SalesDbContext>((sp, options) => options.AddInterceptors(sp.GetRequiredService<QueryTimingInterceptor>()));
+builder.Services.ConfigureDbContext<PlanningDbContext>((sp, options) => options.AddInterceptors(sp.GetRequiredService<QueryTimingInterceptor>()));
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
+});
+builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedProto;
+    var trustedProxy = builder.Configuration["Hosting:TrustedProxyIp"];
+    if (!string.IsNullOrWhiteSpace(trustedProxy)) options.KnownProxies.Add(IPAddress.Parse(trustedProxy));
+});
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddIdentity<AppUser, IdentityRole<Guid>>(options =>
 {
@@ -62,19 +91,34 @@ builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseForwardedHeaders();
+    app.UseHsts();
+    app.UseHttpsRedirection();
+}
+app.UseRequestObservability();
 app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
 {
-    app.Logger.LogError("Unhandled request error");
+    app.Logger.LogError("Unhandled request error: {ExceptionType}",
+        context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error.GetType().Name ?? "Unknown");
     await Results.Problem(statusCode: 500, title: "An unexpected error occurred.").ExecuteAsync(context);
 }));
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 app.MapGet("/health", async (IdentityDbContext db) =>
     await db.Database.CanConnectAsync()
         ? Results.Ok(new { status = "healthy", database = "connected" })
         : Results.Problem(statusCode: 503, title: "Database unavailable."));
+app.MapGet("/ready", async (IdentityDbContext db) =>
+{
+    var ready = await db.Database.CanConnectAsync();
+    ApiTelemetry.ReadinessChecks.Add(1, new KeyValuePair<string, object?>("ready", ready));
+    return ready ? Results.Ok(new { status = "ready" }) : Results.Problem(statusCode: 503, title: "Database unavailable.");
+});
 
 app.MapGet("/api/auth/csrf", (HttpContext context, IAntiforgery antiforgery) =>
 {
@@ -93,7 +137,7 @@ auth.MapPost("/login", async (LoginRequest request, HttpContext context, IAntifo
     if (result.IsLockedOut) return Results.Problem(statusCode: 429, title: "Account temporarily locked.");
     if (!result.Succeeded) return Results.Problem(statusCode: 401, title: "Invalid credentials.");
     return Results.Ok(new { authenticated = true });
-});
+}).RequireRateLimiting("login");
 auth.MapPost("/logout", async (HttpContext context, IAntiforgery antiforgery, SignInManager<AppUser> signIn) =>
 {
     if (!await ValidateCsrfAsync(context, antiforgery)) return Results.Problem(statusCode: 400, title: "Invalid CSRF token.");

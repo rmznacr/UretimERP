@@ -56,8 +56,19 @@ public sealed class ItemSupplier
     public Supplier Supplier { get; set; } = null!;
 }
 
+public sealed class ItemAuditEvent
+{
+    public Guid Id { get; set; }
+    public Guid ItemId { get; set; }
+    public string Kind { get; set; } = "";
+    public Guid ActorUserId { get; set; }
+    public DateTime OccurredAtUtc { get; set; }
+    public string SourceReference { get; set; } = "";
+}
+
 public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbContext(options)
 {
+    public DbSet<ItemAuditEvent> ItemAuditEvents => Set<ItemAuditEvent>();
     public DbSet<Unit> Units => Set<Unit>();
     public DbSet<Item> Items => Set<Item>();
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
@@ -67,6 +78,15 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.HasDefaultSchema("catalog");
+        model.Entity<ItemAuditEvent>(entity =>
+        {
+            entity.ToTable("ItemAuditEvents");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Kind).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.SourceReference).HasMaxLength(100).IsRequired();
+            entity.HasOne<Item>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => new { x.ItemId, x.OccurredAtUtc });
+        });
         model.Entity<Unit>(entity =>
         {
             entity.ToTable("Units", table => table.HasCheckConstraint("CK_Units_Code_Upper", "\"Code\" = upper(\"Code\")"));

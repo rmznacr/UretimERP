@@ -11,6 +11,53 @@ namespace UretimERP.IntegrationTests;
 public class AuthApiTests
 {
     [PostgresFact]
+    public async Task ProductionUsesHttpsSecureCookiesAndHidesOpenApi()
+    {
+        await using var database = await IsolatedPostgresDatabase.CreateAsync();
+        await using (var setup = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("ConnectionStrings:Postgres", database.ConnectionString);
+            builder.UseSetting("Bootstrap:Enabled", "false");
+        }))
+        {
+            Assert.Equal(HttpStatusCode.OK, (await setup.CreateClient().GetAsync("/health")).StatusCode);
+            using var scope = setup.Services.CreateScope();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+            var account = new AppUser { UserName = "secure@example.test", Email = "secure@example.test", EmailConfirmed = true };
+            Assert.True((await users.CreateAsync(account, "StrongPassword123!")).Succeeded);
+            Assert.True((await users.AddToRoleAsync(account, IdentitySetup.AdminRole)).Succeeded);
+        }
+        await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Production");
+            builder.UseSetting("ConnectionStrings:Postgres", database.ConnectionString);
+            builder.UseSetting("Bootstrap:Enabled", "false");
+        });
+        using var http = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var redirect = await http.GetAsync("/health");
+        Assert.Equal(HttpStatusCode.TemporaryRedirect, redirect.StatusCode);
+        Assert.Equal("https", redirect.Headers.Location!.Scheme);
+        using var secure = factory.CreateClient(new WebApplicationFactoryClientOptions
+            { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+        Assert.Equal(HttpStatusCode.NotFound, (await secure.GetAsync("/openapi/v1.json")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await secure.GetAsync("/ready")).StatusCode);
+        var csrf = await secure.GetAsync("/api/auth/csrf");
+        Assert.Contains(csrf.Headers.GetValues("Set-Cookie"), value =>
+            value.Contains("Secure", StringComparison.OrdinalIgnoreCase) &&
+            value.Contains("HttpOnly", StringComparison.OrdinalIgnoreCase));
+        var token = await csrf.Content.ReadFromJsonAsync<CsrfResponse>();
+        using var login = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+            { Content = JsonContent.Create(new { email = "secure@example.test", password = "StrongPassword123!" }) };
+        login.Headers.Add("X-CSRF-TOKEN", token!.Token);
+        var response = await secure.SendAsync(login);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains(response.Headers.GetValues("Set-Cookie"), value =>
+            value.Contains("Secure", StringComparison.OrdinalIgnoreCase) &&
+            value.Contains("HttpOnly", StringComparison.OrdinalIgnoreCase) &&
+            value.Contains("SameSite=Lax", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [PostgresFact]
     public async Task LoginRequiresCsrfAndAdminPolicyRejectsViewer()
     {
         await using var database = await IsolatedPostgresDatabase.CreateAsync();
@@ -48,7 +95,22 @@ public class AuthApiTests
         Assert.Equal(HttpStatusCode.OK, (await LoginAsync(client, adminEmail, password)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/admin/access-check")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/ready")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/openapi/v1.json")).StatusCode);
+        using (var correlated = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me"))
+        {
+            correlated.Headers.Add("X-Correlation-ID", "arbitrary-client-value");
+            var response = await client.SendAsync(correlated);
+            Assert.True(Guid.TryParse(response.Headers.GetValues("X-Correlation-ID").Single(), out _));
+        }
+        var throttled = false;
+        for (var attempt = 0; attempt < 25; attempt++)
+        {
+            var response = await LoginAsync(client, "nobody@example.test", "invalid-password");
+            if (response.StatusCode == HttpStatusCode.TooManyRequests) { throttled = true; break; }
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+        Assert.True(throttled);
     }
 
     private static async Task<HttpResponseMessage> LoginAsync(HttpClient client, string email, string password) =>

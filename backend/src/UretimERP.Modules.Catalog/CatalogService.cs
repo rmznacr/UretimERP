@@ -67,7 +67,7 @@ public sealed class CatalogService(CatalogDbContext db)
         return ToDto(item);
     }
 
-    public async Task<ItemDto> CreateItemAsync(ItemWrite request)
+    public async Task<ItemDto> CreateItemAsync(ItemWrite request, Guid actor)
     {
         var fields = await ValidateItemAsync(request);
         var item = new Item
@@ -77,11 +77,14 @@ public sealed class CatalogService(CatalogDbContext db)
             Suppliers = fields.SupplierIds.Select(id => new ItemSupplier { SupplierId = id }).ToList()
         };
         db.Items.Add(item);
+        db.ItemAuditEvents.Add(new ItemAuditEvent { Id = Guid.NewGuid(), ItemId = item.Id,
+            Kind = "Created", ActorUserId = actor, OccurredAtUtc = DateTime.UtcNow,
+            SourceReference = item.Sku });
         await SaveAsync();
         return await GetItemAsync(item.Id);
     }
 
-    public async Task<ItemDto> UpdateItemAsync(Guid id, ItemWrite request)
+    public async Task<ItemDto> UpdateItemAsync(Guid id, ItemWrite request, Guid actor)
     {
         var item = await db.Items.Include(x => x.Suppliers).FirstOrDefaultAsync(x => x.Id == id) ?? throw NotFound();
         var fields = await ValidateItemAsync(request, item.BaseUnitId);
@@ -95,6 +98,9 @@ public sealed class CatalogService(CatalogDbContext db)
         db.ItemSuppliers.RemoveRange(item.Suppliers.Where(x => !requested.Contains(x.SupplierId)));
         var existing = item.Suppliers.Select(x => x.SupplierId).ToHashSet();
         foreach (var supplierId in requested.Except(existing)) item.Suppliers.Add(new ItemSupplier { ItemId = id, SupplierId = supplierId });
+        db.ItemAuditEvents.Add(new ItemAuditEvent { Id = Guid.NewGuid(), ItemId = id,
+            Kind = "Updated", ActorUserId = actor, OccurredAtUtc = DateTime.UtcNow,
+            SourceReference = item.Sku });
         await SaveAsync();
         return await GetItemAsync(id);
     }

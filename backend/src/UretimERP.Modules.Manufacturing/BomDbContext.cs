@@ -34,14 +34,34 @@ public sealed class BomLine
     public Guid? ChildBomId { get; set; }
 }
 
+public sealed class BomAuditEvent
+{
+    public Guid Id { get; set; }
+    public Guid BomId { get; set; }
+    public string Kind { get; set; } = "";
+    public Guid ActorUserId { get; set; }
+    public DateTime OccurredAtUtc { get; set; }
+    public string SourceReference { get; set; } = "";
+}
+
 public sealed class BomDbContext(DbContextOptions<BomDbContext> options) : DbContext(options)
 {
+    public DbSet<BomAuditEvent> BomAuditEvents => Set<BomAuditEvent>();
     public DbSet<Bom> Boms => Set<Bom>();
     public DbSet<BomLine> Lines => Set<BomLine>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.HasDefaultSchema("manufacturing");
+        model.Entity<BomAuditEvent>(entity =>
+        {
+            entity.ToTable("BomAuditEvents");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Kind).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.SourceReference).HasMaxLength(100).IsRequired();
+            entity.HasOne<Bom>().WithMany().HasForeignKey(x => x.BomId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => new { x.BomId, x.OccurredAtUtc });
+        });
         model.Entity<Bom>(entity =>
         {
             entity.ToTable("Boms", table =>

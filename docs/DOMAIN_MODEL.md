@@ -60,6 +60,7 @@
 36. Sales açık miktar = sipariş miktarı − sevk; tahsis edilen ve canlı Inventory rezervasyonuyla eşleşen miktar ayrıca karşılanır. Production iş emrinin malzeme rezervasyonu açılış serbest stoğunda zaten düşülmüştür ve gelecekteki tüketim talebinde ikinci kez düşülmez. Eşleşmeyen kaynak verisi 409 ile reddedilir.
 37. Eksik yarı mamul miktarı sabit BOM revizyonuna göre alt seviyeye açılır; eldeki/planlı yarı mamul öncelikle netlenir. Satın alma ve üretim önerileri yalnız plan sonucudur, gerçek sipariş veya stok işlemi değildir. Her öneri kaynak talep yolları ve miktar katkılarını saklar.
 38. M8 Reporting yalnız mevcut modül tablolarını okur; yeni iş kaydı veya stok hareketi üretmez. Sipariş tutarları para birimine, toplu miktarlar birime göre gruplanır. Son MRP önerileri yalnız son kaydedilen planın sonucudur; depo bakiyesi anlık durumdur ve tarihsel bakiye olarak yorumlanmaz.
+39. Ürün oluşturma/güncelleme ve BOM yayınlama olayları kaynak kayıtla aynı transaction içinde audit satırı oluşturur. Audit satırları UUID işlem kimliği, UTC zaman, aktör ve kaynak referansı taşır; PostgreSQL update/delete tetikleyicisi geçmişi eklemeli tutar.
 
 ## Durum akışları (başlangıç tasarımı)
 ```mermaid

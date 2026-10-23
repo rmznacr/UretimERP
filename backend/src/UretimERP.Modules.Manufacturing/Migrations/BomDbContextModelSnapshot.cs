@@ -90,6 +90,38 @@ namespace UretimERP.Modules.Manufacturing.Migrations
                         });
                 });
 
+            modelBuilder.Entity("UretimERP.Modules.Manufacturing.BomAuditEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BomId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SourceReference")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BomId", "OccurredAtUtc");
+
+                    b.ToTable("BomAuditEvents", "manufacturing");
+                });
+
             modelBuilder.Entity("UretimERP.Modules.Manufacturing.BomLine", b =>
                 {
                     b.Property<Guid>("Id")
@@ -128,6 +160,15 @@ namespace UretimERP.Modules.Manufacturing.Migrations
                         {
                             t.HasCheckConstraint("CK_BomLines_Quantity", "\"Quantity\" > 0");
                         });
+                });
+
+            modelBuilder.Entity("UretimERP.Modules.Manufacturing.BomAuditEvent", b =>
+                {
+                    b.HasOne("UretimERP.Modules.Manufacturing.Bom", null)
+                        .WithMany()
+                        .HasForeignKey("BomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("UretimERP.Modules.Manufacturing.BomLine", b =>

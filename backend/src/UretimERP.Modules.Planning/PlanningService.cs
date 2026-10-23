@@ -1,4 +1,6 @@
 using System.Data;
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -13,6 +15,16 @@ using UretimERP.Modules.Procurement;
 using UretimERP.Modules.Sales;
 
 namespace UretimERP.Modules.Planning;
+
+public static class PlanningTelemetry
+{
+    public static readonly Meter Meter = new("UretimERP.Planning", "1.0.0");
+    public static readonly Histogram<double> SourceReadMilliseconds = Meter.CreateHistogram<double>("erp.mrp.source_read", "ms");
+    public static readonly Histogram<double> ComputeMilliseconds = Meter.CreateHistogram<double>("erp.mrp.compute", "ms");
+    public static readonly Histogram<double> PersistMilliseconds = Meter.CreateHistogram<double>("erp.mrp.persist", "ms");
+    public static readonly Histogram<double> TotalMilliseconds = Meter.CreateHistogram<double>("erp.mrp.total", "ms");
+    public static readonly Counter<long> Failures = Meter.CreateCounter<long>("erp.mrp.failures");
+}
 
 public sealed class PlanningService(PlanningDbContext db, PlanningSnapshotReader reader,
     CatalogDbContext catalog, BomDbContext boms, InventoryDbContext inventory,
@@ -58,6 +70,8 @@ public sealed class PlanningService(PlanningDbContext db, PlanningSnapshotReader
         if (request.PoolWarehouses)
             throw Invalid("poolWarehouses", "M7 plans warehouses independently; automatic transfer is unavailable.");
 
+        var totalTimer = Stopwatch.StartNew();
+        var completed = false;
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
         var contexts = new DbContext[] { catalog, boms, inventory, sales, procurement, production };
         try
@@ -67,10 +81,15 @@ public sealed class PlanningService(PlanningDbContext db, PlanningSnapshotReader
                 context.Database.SetDbConnection(db.Database.GetDbConnection());
                 await context.Database.UseTransactionAsync(transaction.GetDbTransaction());
             }
+            var phaseTimer = Stopwatch.StartNew();
             var snapshot = await reader.ReadAsync();
+            PlanningTelemetry.SourceReadMilliseconds.Record(phaseTimer.Elapsed.TotalMilliseconds);
             var snapshotJson = JsonSerializer.Serialize(snapshot, JsonOptions);
             var sourceHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(snapshotJson)));
+            phaseTimer.Restart();
             var result = PlanningEngine.Calculate(snapshot, request.StartDate.Value, request.EndDate.Value);
+            PlanningTelemetry.ComputeMilliseconds.Record(phaseTimer.Elapsed.TotalMilliseconds);
+            phaseTimer.Restart();
             var run = new PlanningRun { Id = Guid.NewGuid(), StartDate = request.StartDate.Value,
                 EndDate = request.EndDate.Value, PoolWarehouses = false,
                 AlgorithmVersion = PlanningEngine.AlgorithmVersion, SourceHash = sourceHash,
@@ -84,12 +103,16 @@ public sealed class PlanningService(PlanningDbContext db, PlanningSnapshotReader
             db.Warnings.AddRange(result.Warnings);
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
+            PlanningTelemetry.PersistMilliseconds.Record(phaseTimer.Elapsed.TotalMilliseconds);
+            completed = true;
             return ToRun(run, result.Buckets.Count, result.Recommendations.Count, result.Warnings.Count);
         }
         finally
         {
             foreach (var context in contexts.Reverse())
                 await context.Database.UseTransactionAsync(null);
+            PlanningTelemetry.TotalMilliseconds.Record(totalTimer.Elapsed.TotalMilliseconds);
+            if (!completed) PlanningTelemetry.Failures.Add(1);
         }
     }
 

@@ -85,7 +85,7 @@ public sealed class BomService(BomDbContext db, ICatalogLookup catalog)
                 .Select(x => new BomLineWrite(x.ComponentItemId, x.Quantity, x.UnitId, x.ChildBomId)).ToList()));
     }
 
-    public async Task<BomDto> ReleaseAsync(Guid id, BomTransition request)
+    public async Task<BomDto> ReleaseAsync(Guid id, BomTransition request, Guid actor)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         var bom = await LoadTrackedAsync(id);
@@ -102,6 +102,9 @@ public sealed class BomService(BomDbContext db, ICatalogLookup catalog)
         bom.IsDefault = request.MakeDefault.Value;
         bom.Revision++;
         bom.UpdatedAtUtc = DateTime.UtcNow;
+        db.BomAuditEvents.Add(new BomAuditEvent { Id = Guid.NewGuid(), BomId = bom.Id,
+            Kind = "Released", ActorUserId = actor, OccurredAtUtc = bom.UpdatedAtUtc,
+            SourceReference = $"{bom.Code}:{bom.Version}" });
         await SaveAsync();
         await transaction.CommitAsync();
         return await GetAsync(id);

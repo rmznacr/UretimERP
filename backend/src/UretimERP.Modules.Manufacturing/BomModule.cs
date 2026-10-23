@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using UretimERP.Modules.Catalog;
+using System.Security.Claims;
 
 namespace UretimERP.Modules.Manufacturing;
 
@@ -31,8 +32,8 @@ public static class BomModule
             Run(() => service.EditAsync(id, request))).SecureWrite();
         boms.MapPost("/{id:guid}/versions", (Guid id, BomVersionWrite request, BomService service) =>
             Run(() => service.NewVersionAsync(id, request), (BomDto value) => $"/api/boms/{value.Id}")).SecureWrite();
-        boms.MapPost("/{id:guid}/release", (Guid id, BomTransition request, BomService service) =>
-            Run(() => service.ReleaseAsync(id, request))).SecureWrite();
+        boms.MapPost("/{id:guid}/release", (Guid id, BomTransition request, BomService service, ClaimsPrincipal user) =>
+            Run(() => service.ReleaseAsync(id, request, Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!)))).SecureWrite();
         boms.MapPost("/{id:guid}/archive", (Guid id, BomTransition request, BomService service) =>
             Run(() => service.ArchiveAsync(id, request))).SecureWrite();
         return app;
