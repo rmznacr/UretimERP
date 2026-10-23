@@ -3,15 +3,18 @@
 ## Ana varlıklar
 - **Item**: benzersiz SKU, ad, açıklama, tür (RawMaterial, SemiFinished, FinishedProduct, Consumable), temel ölçü birimi, aktiflik.
 - **Unit**: benzersiz kod, ad, sembol, aktiflik; M2'de tek temel birim, dönüşüm katsayısı yok.
-- **Warehouse**: benzersiz kod, ad, açıklama, aktiflik; stok bağlantısı M4'te kurulacak.
+- **Warehouse**: benzersiz kod, ad, açıklama, aktiflik; Inventory bakiyesi ve hareketleri depoya bağlanır.
 - **Supplier**: benzersiz kod, firma adı, iletişim alanları ve aktiflik.
 - **ItemSupplier**: ürün ve tedarikçi arasında çoktan çoğa bağ; aynı çift yalnızca bir kez kaydedilir.
 - **Bom**: Üretilen aktif FinishedProduct/SemiFinished ürün, reçete kodu, versiyon, baz miktar/birim, Draft/Released/Archived durum, varsayılanlık, revision token ve UTC zamanları.
 - **BomLine**: Bileşen ürün, pozisyon, baz miktar başına pozitif tüketim ve bileşenin temel birimi; yarı mamul için belirli Released alt BOM ID'si isteğe bağlıdır.
 - **SalesOrder**: Sipariş sahibi, sipariş satırları ve durum.
 - **WorkOrder**: Ürün, üretim hedefi, seçilen BOM revizyonu, durum ve rezervasyon bağlantısı.
-- **StockEntry**: Stok tipi, ürün, depo, miktar (+/-), kaynak belge, tarih, komut anahtarı. Eklemeli hareket defteri.
-- **StockReservation**: Kaynak belge, ürün, depo, miktar, durum; rezervasyon hareketi physical stock'u değiştirmez.
+- **InventoryOperation**: benzersiz idempotency anahtarı, istek özeti, aktör, UTC zaman ve işlem sonucu; transferin iki ayağını ve karşı hareketi gruplar.
+- **StockEntry**: ürün, depo, temel birim, imzalı miktar, aktör/zaman/gerekçe/kaynak referansı; eklemeli fiziksel stok hareket defteri.
+- **StockBalance**: ürün+depo başına transaction içinde güncellenen OnHand/Reserved projeksiyonu; Available hesaplanır.
+- **StockReservation**: kaynak referansı, ürün/depo/birim, ilk ve kalan miktar, Active/Released/Consumed durum; fiziksel stok yaratmaz veya azaltmaz.
+- **ReservationEvent**: rezervasyon yaratma, serbest bırakma, tüketim ve geri alma için eklemeli olay kaydı.
 - **PurchaseRequest**: Malzeme, talep miktarı, durum ve bağlantılı eksiklik.
 - **AuditEntry**: Aktör, zaman, eylem, varlık referansı, önce/sonra özeti (hassas veri hariç).
 
@@ -34,6 +37,10 @@
 16. Alt reçete açık BOM ID'sine bağlanır. Ürün yolu döngüleri reddedilir. Alt BOM arşivlense de Released üst BOM aynı alt versiyonu hesaplar.
 17. M3 dönüşüm katsayısı içermez; BOM ve bileşen miktar birimleri ürünlerin temel birimleriyle aynı olmalıdır. Yaprak ihtiyaçlar `decimal` ile ürün+birim bazında toplanır.
 18. BOM'un kullandığı katalog ürününün temel birimi, BOM ürününün türü değiştirilemez; ilişkili kayıtlar hard delete edilmez.
+19. M4 `OnHand` aynı ürün+deponun `StockEntry.QuantityDelta` toplamına, `Reserved` aktif rezervasyonların `Remaining` toplamına eşittir. Bu üç kayıt türü tek transaction içinde değişir.
+20. Her fiziksel hareket eklemelidir; `Entries`, `ReservationEvents` ve `Operations` kayıtlarında PostgreSQL update/delete tetikleyicisi engeli vardır. Karşı hareket orijinal girişe ve operasyona referans verir.
+21. İki eşzamanlı istekte idempotency ve sıralı ürün+depo advisory lock altında bakiye okunur; `OnHand >= Reserved >= 0` transaction ve DB constraint ile korunur.
+22. Rezervasyon yaratma/serbest bırakma yalnız Reserved değerini, tüketim OnHand ve Reserved değerlerini eşit miktarda düşürür. Tüketim karşı hareketi rezervasyonu geri açar.
 
 ## Durum akışları (başlangıç tasarımı)
 ```mermaid
@@ -51,5 +58,5 @@ stateDiagram-v2
 
 ## İyileştirmeye açık kararlar
 - Kısmi üretim ve fire kayıtlarının modeli M5'te testlerle tasarlanacak.
-- Stok bakiyesi ledger üzerinden hesaplanabilir veya atomik güncellenen projection tablosunda tutulabilir. İkincisi varsa ledger ana doğruluk kaynağı olmaya devam eder.
+- M4'te atomik güncellenen `Balances` projeksiyonu kullanılır; ledger ana doğruluk kaynağıdır. Mutabakat sorgusu ADR-0007'dedir.
 - V1 tek bir baz stok birimini kullanır; tam birim dönüşümü için ayrıca ADR gerekir.

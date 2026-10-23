@@ -208,7 +208,7 @@ public sealed class CatalogService(CatalogDbContext db)
         catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
         { throw new CatalogException(409, "A referenced record is unavailable."); }
         catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.CheckViolation })
-        { throw new CatalogException(409, "A catalog record used by a BOM cannot change its base unit or type."); }
+        { throw new CatalogException(409, "A catalog record used by a BOM or inventory history cannot change its base unit or type."); }
     }
 
     private static string? Search(string? search)

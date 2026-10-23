@@ -48,3 +48,9 @@ npm --prefix frontend run test
 - İzole PostgreSQL entegrasyon testleri Draft düzenleme/revision çakışması, Released değişmezliği, kopya versiyon, geçersiz bileşen/miktar, açık alt versiyon referansı, ürün döngüsü, çok seviyeli yaprak toplamı, Admin/Viewer ve CSRF kurallarını kapsar.
 - İki eşzamanlı varsayılan release isteklerinin yalnızca birinin başarılı olması ve veritabanında tek varsayılan Released satır kalması doğrulanır.
 - React component testleri Viewer salt okunur BOM görüntüleme ile Admin oluşturma/yayınlama/hesaplama akışını ve CSRF başlığını kontrol eder. Tarayıcı testleri ayrıca raporlanır; component testleri gerçek tarayıcı kontrolü olarak sunulmaz.
+
+## M4 Inventory doğrulaması
+
+- Birim testleri miktar hassasiyeti, idempotency anahtarı ve ayrılmış stokun korunmasını kapsar.
+- Gerçek PostgreSQL entegrasyon testleri giriş/çıkış, yetersiz stok, rezervasyon yaratma/serbest bırakma/tüketme, ters kayıt, transfer rollback, iki eşzamanlı çıkışın yalnız birinin başarılı olması, aynı anahtarın tekrarında tek kayıt, farklı payload conflict, ledger-bakiye tutarlılığı, DB append-only trigger'ı ve Admin/Viewer/CSRF davranışını kapsar.
+- Frontend testleri Viewer salt okunur bakiye ve Admin CSRF'li giriş ekranını kapsar. Tarayıcıda izole test DB üzerinde gerçek giriş, rezervasyon ve çıkış ayrıca doğrulanır.

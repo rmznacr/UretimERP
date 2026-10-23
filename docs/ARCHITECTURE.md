@@ -40,7 +40,7 @@ flowchart TB
 - Bir modül başka modülün iş verisini doğrudan güncellememeli; uygulama katmanından açık bir talep göndermeli.
 
 ## Sağlamlık ve güvenlik
-- Eşzamanlı yazma için veritabanı kilitleme/optimistic concurrency tasarımı M4'te netleştirilecek.
+- Inventory eşzamanlı yazmaları için transaction-scoped idempotency ve sıralı ürün/depo advisory lock kullanılır; stok kuralları kilit altında denetlenir.
 - İşlemleri tekrar gönderme (idempotency), üretim ve stok mutasyonlarında yer alacak.
 - Backend'te RBAC, endpoint bazında açık politika ve audit izleri.
 - Hassas config çevresel değişkenlerde; test/demo verisi tamamen sentetik.
@@ -71,3 +71,5 @@ Bu dizinler M1'de oluşturuldu. Identity modülü EF Core/ASP.NET Identity tablo
 M2'de Catalog kendi `CatalogDbContext` ve `catalog` şemasını kullanır. API yalnızca modülü kaydeder ve endpointlerini map eder; Catalog, Identity tablolarına veya daha sonraki modül tablolarına doğrudan bağımlı değildir. Tedarikçi ana kayıtlarının M2 sahipliği ve stok verisinin henüz oluşturulmaması [ADR-0005](decisions/0005-m2-catalog-master-data.md) ile belgelidir.
 
 M3'te Manufacturing kendi `BomDbContext` ve `manufacturing` şemasına sahiptir. Catalog ürün/birim verisini yalnızca `ICatalogLookup` okuma sözleşmesiyle sağlar; Manufacturing Catalog tablolarına yazmaz. İlişkisel bütünlük için migration'da katalog ürün/birimlerine restrictive foreign key ve kullanımda temel birim/tür değişimini engelleyen trigger bulunur. Sürüm kilitleme, release transaction'ı ve alt reçete kararları [ADR-0006](decisions/0006-m3-bom-hierarchy-and-release.md) ile açıklanır.
+
+M4'te Inventory kendi `InventoryDbContext` ve `inventory` şemasına sahiptir. Catalog'dan yalnız `ICatalogLookup` aracılığıyla ürün, birim ve depo okur; Catalog tablolarına yazmaz. Migration'da Catalog foreign key'leri, ledger değişmezlik trigger'ları ve stok geçmişi olan ürünün temel birimini koruyan trigger vardır. `Balances` projeksiyonu, `Entries` defteri ve rezervasyon olayları tek transaction içinde güncellenir. Kilit, mutabakat, rezervasyon ve idempotency kararları [ADR-0007](decisions/0007-m4-inventory-ledger-and-concurrency.md) ile açıklanır.

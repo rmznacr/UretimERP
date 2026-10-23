@@ -69,6 +69,8 @@ M2 verification on 2026-10-22 used a new `uretimerp_m2_test` database on that Po
 
 M3 verification on 2026-10-23 uses a separate `uretimerp_m3_test` database on the same temporary PostgreSQL server. Identity, Catalog and Manufacturing migrations were applied there; the development database was not used for tests. Backend build, 14 unit tests and 4 real PostgreSQL integration tests passed with no skips. Frontend lint, build and 7 component tests passed. The browser was also used against this isolated database to create/edit a product and its two supplier links, verify Viewer read-only controls, inspect a Released BOM and calculate a multi-level material requirement. Docker Compose is still unverified because Docker is not installed here.
 
+M4 verification on 2026-10-23 uses a new, isolated `uretimerp_m4_test` database on the same real PostgreSQL server. Identity, Catalog, Manufacturing and Inventory migrations were applied there. The development database was not used. Backend build passed with zero warnings/errors; 19 unit and 7 real PostgreSQL integration tests passed with no skips. Frontend lint/build and 10 component tests passed. Inventory tests cover signed postings, nonnegative balances, reservations, consumption and release, transfer rollback, concurrency, idempotent retries and append-only history. A real browser run posted +2, reserved 3 and issued 4, ending at 6 available. The ledger/balance reconciliation query found zero differences. See the [M4 checklist](docs/ROADMAP.md) and [ADR-0007](docs/decisions/0007-m4-inventory-ledger-and-concurrency.md) for the reconciliation SQL.
+
 The M0 document checks remain available:
 
 ```powershell
@@ -95,12 +97,20 @@ python -m unittest discover -s tests/spec -p 'test_*.py'
 | `POST /api/boms/{id}/versions` | Admin-only clone Released revision into a new Draft version |
 | `POST /api/boms/{id}/release`, `/archive` | Admin-only status transitions with `revision`; release also requires `makeDefault` |
 | `GET /api/boms/{id}/calculation?quantity=...` | Authenticated hierarchy and leaf material totals for Released/Archived revision |
+| `GET /api/inventory/balances`, `/entries`, `/reservations` | Authenticated paginated lists, optional `itemId` and `warehouseId`; reservations also accept `status` |
+| `GET /api/inventory/reservations/{id}`, `/operations/{id}` | Authenticated detail and original operation result |
+| `POST /api/inventory/opening-balances`, `/receipts`, `/issues`, `/adjustments` | Admin-only signed or positive stock posting with CSRF and idempotency key |
+| `POST /api/inventory/transfers`, `/reservations` | Admin-only atomic transfer or reservation creation |
+| `POST /api/inventory/reservations/{id}/release`, `/consume` | Admin-only release remaining amount or consume a specified amount |
+| `POST /api/inventory/operations/{id}/reverse` | Admin-only controlled opposite entries for a stock operation |
 
-Error responses use Problem Details. Invalid credentials return 401, missing/invalid CSRF returns 400, missing session returns 401 and missing Admin role returns 403. Auth uses an HTTP-only cookie; no tokens are stored in frontend localStorage. The browser uses one Vite origin during development, so CORS is disabled. Production needs one HTTPS origin for UI and API, and both Identity and Catalog migrations must be applied explicitly with the EF tool before starting the API. See [ADR-0004](docs/decisions/0004-m1-cookie-auth.md).
+Error responses use Problem Details. Invalid credentials return 401, missing/invalid CSRF returns 400, missing session returns 401 and missing Admin role returns 403. Auth uses an HTTP-only cookie; no tokens are stored in frontend localStorage. The browser uses one Vite origin during development, so CORS is disabled. Production needs one HTTPS origin for UI and API, and Identity, Catalog, Manufacturing and Inventory migrations must be applied explicitly with the EF tool before starting the API. See [ADR-0004](docs/decisions/0004-m1-cookie-auth.md).
 
-Catalog writes validate codes, names, types, units and supplier references. Duplicate codes/SKUs return 409; invalid fields return validation Problem Details (400). Codes are normalized to uppercase. List responses contain `items`, `total`, `page` and `pageSize` (default 20, maximum 100). There are no delete or stock movement endpoints. The Admin UI supports create/edit; Viewer can browse and inspect details. See [ADR-0005](docs/decisions/0005-m2-catalog-master-data.md).
+Catalog writes validate codes, names, types, units and supplier references. Duplicate codes/SKUs return 409; invalid fields return validation Problem Details (400). Codes are normalized to uppercase. List responses contain `items`, `total`, `page` and `pageSize` (default 20, maximum 100). Catalog records have no hard-delete endpoint. The Admin UI supports create/edit; Viewer can browse and inspect details. See [ADR-0005](docs/decisions/0005-m2-catalog-master-data.md).
 
 BOM creation accepts an active FinishedProduct/SemiFinished product, positive decimal base quantity, matching base unit and 1–200 active component lines. Each line has a positive decimal quantity and the component's base unit. A semi-finished line may select an explicit Released child BOM ID; future releases cannot silently change that reference. Product cycles are rejected. Released and Archived content cannot be edited; create a new Draft version instead. Product/version and code/version are unique, and only one default Released BOM is allowed per product. Concurrent default releases return one success and one 409. Archived child revisions remain available for historical calculations. See [ADR-0003](docs/decisions/0003-bom-versioning.md) and [ADR-0006](docs/decisions/0006-m3-bom-hierarchy-and-release.md).
+
+Inventory writes require a unique `idempotencyKey` (8–100 safe characters), Catalog item/warehouse IDs, the item's active base `unitId`, and a decimal quantity of at most six fractional places. Adjustment quantity may be signed and requires a reason. Release applies to the full remaining reservation and omits `quantity`; consumption requires positive `quantity`. A repeated key with identical operation data returns the original result; changed data returns 409. Insufficient stock or a repeated opening balance returns 409. Stock entries and reservation events are append-only; reversal writes opposite entries. Balance changes and ledger writes commit together. The React Inventory page supports balances, history, postings, transfers and reservations with Admin write and Viewer read access. See [ADR-0007](docs/decisions/0007-m4-inventory-ledger-and-concurrency.md).
 
 To apply migrations explicitly from `backend/` (with `ConnectionStrings__Postgres` set):
 
@@ -109,12 +119,13 @@ dotnet tool restore
 dotnet tool run dotnet-ef database update --project src/UretimERP.Modules.Identity --startup-project src/UretimERP.Api
 dotnet tool run dotnet-ef database update --context CatalogDbContext --project src/UretimERP.Modules.Catalog --startup-project src/UretimERP.Api
 dotnet tool run dotnet-ef database update --context BomDbContext --project src/UretimERP.Modules.Manufacturing --startup-project src/UretimERP.Api
+dotnet tool run dotnet-ef database update --context InventoryDbContext --project src/UretimERP.Modules.Inventory --startup-project src/UretimERP.Api
 ```
 
 ## Repository layout
 
 ```text
-backend/              ASP.NET API, Identity/Catalog/Manufacturing modules and migrations, xUnit tests
+backend/              ASP.NET API, Identity/Catalog/Manufacturing/Inventory modules and migrations, xUnit tests
 frontend/             React/Vite shell, component tests
 docker-compose.yml    PostgreSQL only
 docs/                 Requirements, architecture, roadmap and ADRs
@@ -123,6 +134,6 @@ samples/              Synthetic future business scenario
 
 ## Scope and roadmap
 
-M3 contains BOM versions, multi-level hierarchy and material calculation. Stock, work orders, MRP and other workflows remain scheduled in [the roadmap](docs/ROADMAP.md); their web pages are labelled as not implemented. See [requirements](docs/PRODUCT_REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [domain rules](docs/DOMAIN_MODEL.md) and [test strategy](docs/TEST_STRATEGY.md).
+M4 contains inventory movements, balances, transfers and reservations. Work orders, MRP and other workflows remain scheduled in [the roadmap](docs/ROADMAP.md); their web pages are labelled as not implemented. See [requirements](docs/PRODUCT_REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [domain rules](docs/DOMAIN_MODEL.md) and [test strategy](docs/TEST_STRATEGY.md).
 
 This is an independent educational project, not a production-certified ERP. MIT license: [LICENSE](LICENSE).

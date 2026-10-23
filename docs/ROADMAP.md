@@ -8,7 +8,7 @@ Bu liste takvim taahhüdü değildir. Milestone yalnızca çalışan, test edilm
 | M1 | Done (real PostgreSQL verification passed) | Çalışan API+React+PostgreSQL iskeleti, login, basit roller, CI | Local dev, gerçek login, build/test green, belgeli kurulum |
 | M2 | Done (real PostgreSQL verification passed) | Ürün, birim, depo ve tedarikçi kayıtları | Yetkili oluşturma/listeleme/görüntüleme/güncelleme, veritabanı migration, doğrulama testleri |
 | M3 | Done (real PostgreSQL verification passed) | BOM tasarımcısı, sürüm yaşam döngüsü ve çok seviyeli hesaplama | Released revizyon değişmez, döngü ve eşzamanlı release testleri geçer |
-| M4 | Planned | Stok hareketleri, depo transferi, rezervasyon | Eşzamanlı isteklerde negatife düşmeyen stok; tekrar deneme güvenliği |
+| M4 | Done (real PostgreSQL verification passed) | Stok hareketleri, depo transferi, rezervasyon | Eşzamanlı isteklerde negatife düşmeyen stok; tekrar deneme güvenliği |
 | M5 | Planned | Üretim emri, malzeme sarfı, mamul teslim | Tam transaction, durum geçişi, iptal/ters kayıt testleri |
 | M6 | Planned | Satış ve satın alma süreçleri | Sipariş→eksik malzeme→satın alma→mal kabulü akışı |
 | M7 | Planned | MRP planlama | Sipariş ihtiyacından stok açığı ve satın alma/üretim önerileri |
@@ -66,7 +66,22 @@ M2 doğrulama notu: `20261022165938_InitialCatalog` migration'ı test veritaban�
 - [x] M1/M2 regresyon testleri tekrar geçti; M2 ürün oluşturma/düzenleme/tedarikçi/Viewer akışı tarayıcıda izole DB ile doğrulandı
 - [x] README, domain, mimari, test stratejisi, ADR-0003 ve ADR-0006 güncellendi
 - [x] Ayrı `uretimerp_m3_test` veritabanı kullanıldı; geliştirme veritabanı tabloları değiştirilmedi
-- [ ] Bu klasörde `.git` bulunmadığından M2 commit'i oluşturulamadı; uzak depo bağlantısı da doğrulanamadı ve push yapılmadı
+- [x] M4 öncesinde `main` Git deposu oluşturulup doğrulanmış M3 durumu `6b47cffdefa4b10eed47b015932c4991b9543712` baseline commit olarak kaydedildi; remote yok, push yapılmadı
+
+## M4 checklist (2026-10-23)
+
+- [x] M3 baseline Git commit'i M4 kodundan önce oluşturuldu; sır taraması ve `.gitignore` denetimi yapıldı
+- [x] Ayrı Inventory modülü, `inventory` şeması ve `20261023094506_InitialInventory` migration'ı eklendi
+- [x] Opening/receipt/issue/adjustment, atomik transfer, rezervasyon oluşturma/serbest bırakma/tüketme, karşı hareket ve okuma API'leri eklendi
+- [x] Append-only geçmiş trigger'ları, Catalog FK'leri, bakiye constraint'leri ve temel birim koruması eklendi
+- [x] Transaction-scoped idempotency ve sıralı bakiye kilitleri, negatif/ayrılmış stok kontrolü eklendi
+- [x] Admin+CSRF yazma, Viewer okuma kontrolleri gerçek PostgreSQL entegrasyon testinde doğrulandı
+- [x] Backend build ve M1–M4 regresyon testleri izole `uretimerp_m4_test` veritabanında çalıştı
+- [x] React Inventory ekranları gerçek API'ye bağlandı; frontend lint/build/component testleri çalıştırıldı
+- [x] README, domain modeli ve ADR-0007 güncellendi
+- [x] Gerçek tarayıcıda izole DB üzerinde stok girişi (+2), rezervasyon (3) ve çıkış (-4) doğrulandı; son Available 6
+
+M4 doğrulama notu: Gerçek PostgreSQL 17.11, Docker gerektirmeyen geçici yerel sunucuda `127.0.0.1:55432` üzerinde çalıştı. Yalnızca yeni `uretimerp_m4_test` veritabanına migration ve sentetik test verileri yazıldı. 19 birim ve 7 gerçek PostgreSQL entegrasyon testi geçti, skip 0. Frontend lint/build ve 10 component testi geçti. Migration geçmişinde `20261023094506_InitialInventory` var, EF model farkı yok; ledger/bakiye mutabakat sorgusu 0 sapma buldu. İlk entegrasyon koşusunda rezervasyon olayının EF tarafından update izlenmesi hatası ve ilk frontend koşusunda miktar deseni hatası bulundu; ikisi düzeltilip tüm testler tekrar geçti. Gerçek tarayıcı ekran görüntüsü [m4-browser-verification.png](m4-browser-verification.png) dosyasında. Docker Desktop/Engine bu makinede yok; Compose testi yapılmadı.
 
 M3 doğrulama notu: `20261023091401_InitialBom` ve `20261023092212_CatalogBomIntegrity` migration'ları izole test DB'sine uygulandı; EF model farkı yok. İlk migration koşusu FK parametre sırası nedeniyle, ilk BOM entegrasyon koşusu Draft satırlarının benzersiz pozisyon çakışması nedeniyle başarısız oldu; ikisi de düzeltildi, son tam test koşusu geçti. Tarayıcıda sentetik Admin ile ürün oluşturma/düzenleme ve iki tedarikçi bağlantısı, Viewer ile salt okunur erişim; ayrıca Archived alt sürümüne bağlı Released BOM'un 2 birim üretim için 14 kg toplam ihtiyacı görüldü. Docker bu makinede yok; testler gerçek yerel PostgreSQL 17.11 üzerinde yapıldı.
 

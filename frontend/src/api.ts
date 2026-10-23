@@ -107,3 +107,21 @@ export async function bomCalculate(id: string, quantity: string): Promise<BomCal
   if (!response.ok) throw new Error(await readError(response))
   return response.json() as Promise<BomCalculation>
 }
+
+export type InventoryBalance = { itemId: string; sku: string; warehouseId: string; warehouseCode: string; unitId: string; unitCode: string; onHand: string; reserved: string; available: string }
+export type InventoryEntry = { id: string; operationId: string; operationReference: string; sku: string; warehouseCode: string; unitCode: string; kind: string; quantityDelta: string; occurredAtUtc: string; reason: string | null; sourceReference: string | null }
+export type InventoryReservation = { id: string; itemId: string; sku: string; warehouseId: string; warehouseCode: string; unitId: string; unitCode: string; quantity: string; remaining: string; status: string; sourceReference: string | null }
+export type InventoryOperation = { id: string; idempotencyKey: string; kind: string; entries: InventoryEntry[]; balances: InventoryBalance[]; reservation: InventoryReservation | null }
+
+export async function inventoryList<T>(resource: 'balances' | 'entries' | 'reservations', query: URLSearchParams): Promise<PageResult<T>> {
+  const response = await fetch(`/api/inventory/${resource}?${query}`, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<PageResult<T>>
+}
+
+export async function inventoryPost(path: string, payload: object): Promise<InventoryOperation> {
+  const response = await fetch(`/api/inventory/${path}`, { method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': await csrfToken() }, body: JSON.stringify(payload) })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<InventoryOperation>
+}
