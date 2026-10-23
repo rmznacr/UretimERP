@@ -218,3 +218,37 @@ export async function salesPost(path: string, payload: object): Promise<SalesOrd
   if (!response.ok) throw new Error(await readError(response))
   return response.json() as Promise<SalesOrder>
 }
+
+export type PlanningRun = { id: string; startDate: string; endDate: string; poolWarehouses: boolean;
+  algorithmVersion: string; sourceHash: string; actorUserId: string; createdAtUtc: string;
+  bucketCount: number; recommendationCount: number; warningCount: number }
+export type PlanningPolicy = { itemId: string; purchaseLeadDays: number | null; productionLeadDays: number | null;
+  preferredSupplierId: string | null; updatedAtUtc: string }
+export type PlanningBucket = { itemId: string; sku: string; warehouseId: string; warehouseCode: string;
+  unitCode: string; date: string; grossRequirements: string; coveredByReservations: string;
+  availableInventory: string; scheduledReceipts: string; netRequirements: string;
+  plannedOrderReceipts: string; plannedOrderReleases: string; projectedAvailable: string }
+export type PlanningRecommendation = { id: string; kind: 'Purchase' | 'Production'; itemId: string; sku: string;
+  warehouseId: string; warehouseCode: string; unitCode: string; quantity: string; needDate: string;
+  releaseDate: string; bomCode: string | null; bomVersion: number | null; supplierCode: string | null;
+  reason: string; pegging: { sourceType: string; reference: string; sourceId: string | null;
+    quantity: string; path: string }[] }
+export type PlanningWarning = { code: string; message: string; itemId: string | null;
+  sourceId: string | null; date: string | null }
+
+export async function planningList<T>(path: string, query = new URLSearchParams()): Promise<PageResult<T>> {
+  const response = await fetch(`/api/planning${path}?${query}`, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<PageResult<T>>
+}
+export async function planningGet<T>(path: string): Promise<T> {
+  const response = await fetch(`/api/planning${path}`, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<T>
+}
+export async function planningWrite<T>(path: string, payload: object, method: 'POST' | 'PUT'): Promise<T> {
+  const response = await fetch(`/api/planning${path}`, { method, credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': await csrfToken() }, body: JSON.stringify(payload) })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<T>
+}

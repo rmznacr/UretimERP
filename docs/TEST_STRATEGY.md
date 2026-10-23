@@ -67,3 +67,9 @@ npm --prefix frontend run test
 - Procurement testleri tedarikçi/ürün doğrulaması, kısmi/tam kabul, aşım reddi, tekrar istek, atomik çok satırlı rollback, eşzamanlı kabul, ledger mutabakatı, Admin/Viewer ve CSRF davranışını kapsar.
 - Sales testleri müşteri kodu, stoksuz talep, kısmi tahsis, yetersiz stok, siparişe özgü rezervasyon, kısmi/tam sevkiyat, idempotency, eşzamanlı sevkiyat, iptal/serbest bırakma ve ikinci stok işleminde atomik rollback'i kapsar.
 - Tarayıcıda gerçek API ve izole PostgreSQL ile bir mal kabul ve bir sevkiyat ayrı doğrulanır. Frontend fixture testleri gerçek veritabanı kanıtı olarak sayılmaz.
+
+## M7 Planning doğrulaması
+
+- Birim testleri serbest stok ve satış tahsisinin çift sayılmamasını, üretim rezervasyonunun malzeme talebini ikinci kez açmamasını, tarihli satın alma girişini, çok seviyeli BOM/yarı mamul stok netleştirmesini, ortak ham madde pegging'ini, depo izolasyonunu ve eksik/geçersiz kaynaklarda güvenli davranışı kapsar.
+- Gerçek PostgreSQL entegrasyon testleri her koşuda ayrı geçici veritabanı açar; migration'ları uygular; Admin/Viewer/CSRF, kaynak snapshot hash'i, deterministik iş değerleri, değişmez plan trigger'ı, geçmişin kaynak değişiminden sonra korunması, tarihli receipt ve sonuç sayfalamasını kontrol eder. İkinci test gerçek Sales allocation ve açık Production Order malzeme rezervasyonunu birlikte netler, çift sayılmadıklarını günlük bucket'larda doğrular. Geçici veritabanı test sonunda kaldırılır. M1–M6 entegrasyon regresyonları ana izole `uretimerp_m7_test` veritabanında çalışır; geliştirme veritabanı kullanılmaz.
+- React component testleri Viewer'ın talep kaynağını okuyup yazma denetimlerini görmemesini ve Admin'in CSRF başlıklı plan/politika yazmasını doğrular. Build ve lint ayrıca çalıştırılır. Sentetik yüzlerce ürünlü motor süresi ayrı ölçülür; hedef süre tanımlı olmadığından performans için keyfî geçme eşiği yoktur.

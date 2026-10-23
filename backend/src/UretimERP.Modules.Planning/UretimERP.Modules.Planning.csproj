@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.13" PrivateAssets="all" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../UretimERP.Modules.Catalog/UretimERP.Modules.Catalog.csproj" />
+    <ProjectReference Include="../UretimERP.Modules.Inventory/UretimERP.Modules.Inventory.csproj" />
+    <ProjectReference Include="../UretimERP.Modules.Manufacturing/UretimERP.Modules.Manufacturing.csproj" />
+    <ProjectReference Include="../UretimERP.Modules.ProductionOrders/UretimERP.Modules.ProductionOrders.csproj" />
+    <ProjectReference Include="../UretimERP.Modules.Procurement/UretimERP.Modules.Procurement.csproj" />
+    <ProjectReference Include="../UretimERP.Modules.Sales/UretimERP.Modules.Sales.csproj" />
+  </ItemGroup>
+</Project>

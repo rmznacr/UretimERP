@@ -10,8 +10,8 @@ Bu liste takvim taahhüdü değildir. Milestone yalnızca çalışan, test edilm
 | M3 | Done (real PostgreSQL verification passed) | BOM tasarımcısı, sürüm yaşam döngüsü ve çok seviyeli hesaplama | Released revizyon değişmez, döngü ve eşzamanlı release testleri geçer |
 | M4 | Done (real PostgreSQL verification passed) | Stok hareketleri, depo transferi, rezervasyon | Eşzamanlı isteklerde negatife düşmeyen stok; tekrar deneme güvenliği |
 | M5 | Done (real PostgreSQL and browser verification passed) | Üretim emri, malzeme sarfı, mamul teslim | Tam transaction, durum geçişi, sıfır çıktıda iptal ve rollback testleri |
-| M6 | Planned | Satış ve satın alma süreçleri | Sipariş→eksik malzeme→satın alma→mal kabulü akışı |
-| M7 | Planned | MRP planlama | Sipariş ihtiyacından stok açığı ve satın alma/üretim önerileri |
+| M6 | Done (real PostgreSQL and browser verification passed) | Satış ve satın alma süreçleri | Sipariş, mal kabulü, tahsis ve sevkiyat akışı |
+| M7 | Done (real PostgreSQL verification passed) | MRP planlama | Günlük stok açığı, çok seviyeli BOM, satın alma/üretim önerileri ve kaynak izleri |
 | M8 | Planned | Raporlar, audit, izleme, güvenlik ve demo release | Senaryo E2E, yük testi, risk raporu, GitHub release |
 
 ## Milestone başına zorunlu kontrol
@@ -117,6 +117,24 @@ M5 doğrulama notu: Production Orders migration'ı izole test veritabanının EF
 - [x] README, domain, mimari, test stratejisi ve ADR-0009 güncellendi; geliştirme veritabanına yazılmadı, sırlar repo dışında
 
 M6 kapsam sınırı: Kısmi mal kabul veya kısmi sevkiyattan sonra iptal/iade, fatura, ödeme, kur/vergi dönüşümü ve otomatik MRP bu aşamada yoktur. Docker Desktop/Engine bu makinede bulunmadığından Compose yolu ayrıca doğrulanmadı; bütün PostgreSQL testleri gerçek yerel PostgreSQL 17.11 sunucusunda ayrı `uretimerp_m6_test` veritabanında yapıldı.
+
+## M7 checklist (2026-10-23)
+
+- [x] Planning modülü, `planning` şeması ve `20261023171301_InitialPlanning` migration'ı eklendi; EF model farkı yok
+- [x] Günlük ve depo bazında netleştirme; satış tahsisi/üretim rezervasyonunu çift saymama; tarihli satın alma/üretim girişleri uygulandı
+- [x] Released ve sabit alt BOM revizyonu, yarı mamul stok netleştirmesi, ortak ham madde talebi ve öneri başına talep yolları eklendi
+- [x] Ürün bazında yönetilebilir takvim günü süreleri, bağlı tedarikçi seçimi, eksik veri ve geç tarih uyarıları eklendi
+- [x] `REPEATABLE READ` tutarlı kaynak snapshot'ı, SHA-256 hash, aktör, sürüm ve PostgreSQL trigger ile değişmez plan geçmişi eklendi
+- [x] Admin+CSRF plan/politika yazması; Viewer paged sonuç/geçmiş okuması; gerçek API kullanan React ekranı eklendi
+- [x] Gerçek PostgreSQL 17.11 üzerindeki ayrı `uretimerp_m7_test` veritabanında M1–M7 regresyonu: 35 birim + 16 entegrasyon testi geçti, skip 0; Planning API testi ayrıca test başına geçici veritabanı kullanıyor
+- [x] Gerçek Sales allocation ve açık Production Order malzeme rezervasyonu aynı plan koşusunda çift sayılmadan netlendi; günlük bucket ve öneri miktarları PostgreSQL entegrasyon testinde doğrulandı
+- [x] Frontend lint/build ve 19 component testi geçti; migration geçmişi ve EF model farkı kontrol edildi
+- [x] README, domain, mimari, test stratejisi ve ADR-0010 güncellendi; geliştirme veritabanına yazılmadı
+- [x] Gerçek tarayıcıda temiz geçici PostgreSQL veritabanındaki `SO-3B5B18A717` satış talebi → MRP çalıştırma → 6 mamul üretim, 12 ham madde satın alma önerisi, iki talep yolu ve `LateRelease` uyarısı doğrulandı
+
+M7 kapsam sınırı: Öneriler otomatik satın alma veya üretim emrine dönüşmez. Depolar arasında havuzlama/transfer, iş günü ve tatil takvimi, kapasite ve maliyet optimizasyonu yoktur. Süre veya BOM eksikse güvenli uyarı verilir. Performans için 900 ürün, 600 iki seviyeli BOM, 27.900 günlük bucket ve 900 öneri üreten sentetik motor testi tek koşuda 133 ms ölçüldü (veritabanı okuma/yazma hariç); resmî geçme eşiği belirlenmedi. Docker Compose bu makinede Docker Desktop/Engine olmadığı için ayrıca doğrulanmadı; gerçek PostgreSQL 17.11 yerel sunucuda kullanıldı.
+
+Tarayıcıdaki ilk plan denemesi, M6 `SalesApiTests` rollback testinin bilerek bıraktığı eşleşmeyen Sales allocation/Released Inventory reservation kaydı yüzünden güvenli 409 ile durdu. Kök neden testteki `ReleaseForSalesAsync` ile oluşturulan sentetik tutarsızlıktır; MRP bu kaynağı sessizce kullanmaz. Temiz M7 test veritabanında aynı ekran akışı başarıyla tekrarlandı; geliştirme veritabanı etkilenmedi. M7 entegrasyon testi normal koşuda kendi geçici veritabanını siler.
 
 M3 doğrulama notu: `20261023091401_InitialBom` ve `20261023092212_CatalogBomIntegrity` migration'ları izole test DB'sine uygulandı; EF model farkı yok. İlk migration koşusu FK parametre sırası nedeniyle, ilk BOM entegrasyon koşusu Draft satırlarının benzersiz pozisyon çakışması nedeniyle başarısız oldu; ikisi de düzeltildi, son tam test koşusu geçti. Tarayıcıda sentetik Admin ile ürün oluşturma/düzenleme ve iki tedarikçi bağlantısı, Viewer ile salt okunur erişim; ayrıca Archived alt sürümüne bağlı Released BOM'un 2 birim üretim için 14 kg toplam ihtiyacı görüldü. Docker bu makinede yok; testler gerçek yerel PostgreSQL 17.11 üzerinde yapıldı.
 

@@ -54,6 +54,11 @@
 30. Satış tahsisi kendi `SO:` kaynak referanslı Inventory rezervasyonuna bağlıdır. Sevkiyat yalnız siparişin kendi tahsislerini tüketir; genel Inventory API'si bu rezervasyonları tüketemez/serbest bırakamaz.
 31. Sevkiyat ve sipariş güncellemesi tek transaction'ında yürür. Tekrar istekte aynı anahtar/aynı payload önceki sonucu döndürür; aynı anahtar/farklı payload veya tekrar sevk referansı 409'dur. Eşzamanlı istekler sipariş ve stok kilitleriyle sınırlanır.
 32. Hiç sevkiyat yapılmamış satış siparişi iptal edilince kendi tahsisleri serbest kalır. Kısmi sevkiyattan sonra iptal, iade ve erken kapatma M6 dışında tutulur.
+33. M7 `ItemPlanningPolicy` ürün bazında opsiyonel satın alma/üretim süresi (0–365 takvim günü) ve bağlı tercihli tedarikçi tutar. Süre yoksa kesin tarihli öneri üretilmez; uyarı kaydedilir.
+34. `PlanningRun` tek transaction içindeki `REPEATABLE READ` kaynak görüntüsünü, hash'i, algoritma sürümünü, aktörü, ufku ve hesaplanan satırları saklar. Tamamlanan run/bucket/recommendation/warning satırları PostgreSQL trigger ile değişmezdir.
+35. `PlanningBucket` ürün+depo+gün bazında brüt ihtiyaç, rezervasyonla karşılanan kısım, kullanılabilir stok, tarihli giriş, net açık, planlı giriş/başlangıç ve projeksiyon tutar. Depolar birleştirilmez; otomatik transfer yoktur.
+36. Sales açık miktar = sipariş miktarı − sevk; tahsis edilen ve canlı Inventory rezervasyonuyla eşleşen miktar ayrıca karşılanır. Production iş emrinin malzeme rezervasyonu açılış serbest stoğunda zaten düşülmüştür ve gelecekteki tüketim talebinde ikinci kez düşülmez. Eşleşmeyen kaynak verisi 409 ile reddedilir.
+37. Eksik yarı mamul miktarı sabit BOM revizyonuna göre alt seviyeye açılır; eldeki/planlı yarı mamul öncelikle netlenir. Satın alma ve üretim önerileri yalnız plan sonucudur, gerçek sipariş veya stok işlemi değildir. Her öneri kaynak talep yolları ve miktar katkılarını saklar.
 
 ## Durum akışları (başlangıç tasarımı)
 ```mermaid

@@ -1,8 +1,8 @@
 # UretimERP — Manufacturing Resource Planning
 
-**Status: Milestone M6 procurement and sales.** The ASP.NET Core 10 API, React/TypeScript web client, PostgreSQL Identity, Catalog, Manufacturing, Inventory, Production Orders, Procurement and Sales schemas, and CI are implemented.
+**Status: Milestone M7 material requirements planning.** The ASP.NET Core 10 API, React/TypeScript web client, PostgreSQL Identity, Catalog, Manufacturing, Inventory, Production Orders, Procurement, Sales and Planning schemas, and CI are implemented.
 
-This portfolio project follows a small furniture factory from customer order through materials, production and delivery. The architecture is a modular monolith: one API, one PostgreSQL database and a separate web client. M1 established login and role enforcement; M2 added master data; M3 added versioned Bills of Materials; M4 added the stock ledger; M5 added production orders; M6 adds purchase receipts and sales shipments through that ledger.
+This portfolio project follows a small furniture factory from customer order through materials, production and delivery. The architecture is a modular monolith: one API, one PostgreSQL database and a separate web client. M1 established login and role enforcement; M2 added master data; M3 added versioned Bills of Materials; M4 added the stock ledger; M5 added production orders; M6 added purchase receipts and sales shipments; M7 calculates daily material needs and traceable proposals.
 
 ## Requirements
 
@@ -136,7 +136,16 @@ dotnet tool run dotnet-ef database update --context InventoryDbContext --project
 dotnet tool run dotnet-ef database update --context ProductionOrderDbContext --project src/UretimERP.Modules.ProductionOrders --startup-project src/UretimERP.Api
 dotnet tool run dotnet-ef database update --context ProcurementDbContext --project src/UretimERP.Modules.Procurement --startup-project src/UretimERP.Api
 dotnet tool run dotnet-ef database update --context SalesDbContext --project src/UretimERP.Modules.Sales --startup-project src/UretimERP.Api
+dotnet tool run dotnet-ef database update --context PlanningDbContext --project src/UretimERP.Modules.Planning --startup-project src/UretimERP.Api
 ```
+
+## M7 planning
+
+An Admin sets optional per-item purchase/production lead days and runs `POST /api/planning/runs` with `startDate`, `endDate` and `poolWarehouses: false`. Viewer can read history and results. `GET /api/planning/runs` is paged; `GET /api/planning/runs/{id}` returns one run. `GET /api/planning/runs/{id}/buckets` supports `itemId`, `warehouseId`, `from`, `to` and paging. `GET /api/planning/runs/{id}/recommendations` supports `kind` (`Purchase`/`Production`), `itemId` and paging; each proposal includes BOM/supplier and pegging paths. `GET /api/planning/runs/{id}/warnings` supports `code` and paging. `GET/PUT /api/planning/policies/{itemId}` reads or updates item lead times and a linked preferred supplier. PUT and POST require Admin and `X-CSRF-TOKEN`. All endpoints use the existing cookie session.
+
+Each run uses one PostgreSQL repeatable-read source snapshot and saves its hash, version, actor, daily results, warnings and source paths. Results are immutable. Depots are planned independently, and the API rejects pooling; no stock transfer is assumed. Confirmed purchases and released work-order outputs become available only on their expected date. Sales allocations and work-order material reservations are checked against Inventory and counted once. Missing lead time or BOM produces an explicit warning rather than an invented dated proposal; late releases remain visible. A recommendation never creates a real purchase or production order. Calendar days are used; holidays, capacity, costs and automatic conversion remain outside M7. See [ADR-0010](docs/decisions/0010-m7-planning-netting-and-snapshot.md).
+
+The M7 verification uses the isolated real PostgreSQL 17.11 `uretimerp_m7_test` database. The Planning API integration fixture creates a further temporary database per test and removes it afterward. Backend: 35 unit and 16 integration tests passed, none skipped. Frontend: 19 component tests passed; lint and build passed. The Planning migration `20261023171301_InitialPlanning` is applied and EF reports no model drift. A real browser showed confirmed sales demand flowing into a saved plan, a 6-unit production proposal, a 12-unit purchase proposal with two demand paths, and a late-release warning on a clean temporary test database. The [M7 checklist](docs/ROADMAP.md) records verification details. The development database was not changed.
 
 ## Repository layout
 
@@ -150,6 +159,6 @@ samples/              Synthetic future business scenario
 
 ## Scope and roadmap
 
-M6 contains procurement receipts, customers, sales demand, reservation and shipment. Invoicing, payments, returns and MRP remain outside M6. See [the roadmap](docs/ROADMAP.md), [requirements](docs/PRODUCT_REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [domain rules](docs/DOMAIN_MODEL.md) and [test strategy](docs/TEST_STRATEGY.md).
+M7 contains saved MRP runs, daily net requirements, BOM explosion, purchase/production recommendations, pegging and warnings. Automatic order creation, warehouse transfer, capacity optimization, invoicing and payments remain outside M7. See [the roadmap](docs/ROADMAP.md), [requirements](docs/PRODUCT_REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [domain rules](docs/DOMAIN_MODEL.md) and [test strategy](docs/TEST_STRATEGY.md).
 
 This is an independent educational project, not a production-certified ERP. MIT license: [LICENSE](LICENSE).
