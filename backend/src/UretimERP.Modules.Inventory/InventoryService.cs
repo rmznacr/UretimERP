@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using UretimERP.Modules.Catalog;
 
@@ -69,7 +70,21 @@ public sealed class InventoryService(InventoryDbContext db, ICatalogLookup catal
         return JsonSerializer.Deserialize<OperationDto>(operation.ResultJson, JsonOptions)!;
     }
 
-    public Task<OperationDto> PostStockAsync(MovementKind kind, StockWrite request, Guid actor)
+    // A coordinating application service may pre-lock every affected balance in one order
+    // before composing several inventory postings in its shared PostgreSQL transaction.
+    public async Task LockProductionBalancesAsync(IEnumerable<(Guid ItemId, Guid WarehouseId)> keys)
+    {
+        if (db.Database.CurrentTransaction is null) throw new InvalidOperationException("A shared transaction is required.");
+        await LockBalancesAsync(keys);
+    }
+
+    public Task<OperationDto> PostStockAsync(MovementKind kind, StockWrite request, Guid actor) =>
+        PostStockCoreAsync(kind, request, actor, false);
+
+    public Task<OperationDto> PostProductionReceiptAsync(StockWrite request, Guid actor) =>
+        PostStockCoreAsync(MovementKind.Receipt, request, actor, true);
+
+    private Task<OperationDto> PostStockCoreAsync(MovementKind kind, StockWrite request, Guid actor, bool production)
     {
         if (kind is not (MovementKind.OpeningBalance or MovementKind.Receipt or MovementKind.Issue or MovementKind.Adjustment))
             throw InventoryRules.Invalid("kind", "Unsupported movement kind.");
@@ -77,6 +92,9 @@ public sealed class InventoryService(InventoryDbContext db, ICatalogLookup catal
         var amount = kind == MovementKind.Adjustment ? InventoryRules.Signed(request.Quantity) : InventoryRules.Positive(request.Quantity);
         var reason = InventoryRules.Text(request.Reason, "reason", 500, kind == MovementKind.Adjustment);
         var source = InventoryRules.Text(request.SourceReference, "sourceReference", 100);
+        if (production ? source?.StartsWith("WO:", StringComparison.Ordinal) != true
+            : source?.StartsWith("WO:", StringComparison.Ordinal) == true)
+            throw InventoryRules.Invalid("sourceReference", "Production references are managed by production orders.");
         return ExecuteAsync(kind.ToString(), key, new { kind, request.ItemId, request.WarehouseId, amount, request.UnitId, reason, source }, actor,
             async operation =>
             {
@@ -117,12 +135,19 @@ public sealed class InventoryService(InventoryDbContext db, ICatalogLookup catal
             });
     }
 
-    public Task<OperationDto> ReserveAsync(ReservationWrite request, Guid actor)
+    public Task<OperationDto> ReserveAsync(ReservationWrite request, Guid actor) => ReserveCoreAsync(request, actor, false);
+
+    public Task<OperationDto> ReserveForProductionAsync(ReservationWrite request, Guid actor) => ReserveCoreAsync(request, actor, true);
+
+    private Task<OperationDto> ReserveCoreAsync(ReservationWrite request, Guid actor, bool production)
     {
         var key = InventoryRules.Key(request.IdempotencyKey);
         var amount = InventoryRules.Positive(request.Quantity);
         var reason = InventoryRules.Text(request.Reason, "reason", 500);
         var source = InventoryRules.Text(request.SourceReference, "sourceReference", 100);
+        if (production ? source is null || !source.StartsWith("WO:", StringComparison.Ordinal)
+            : source?.StartsWith("WO:", StringComparison.Ordinal) == true)
+            throw InventoryRules.Invalid("sourceReference", "Production order references are managed by the production module.");
         return ExecuteAsync("Reserve", key, new { request.ItemId, request.WarehouseId, amount, request.UnitId, reason, source }, actor,
             async operation =>
             {
@@ -141,7 +166,13 @@ public sealed class InventoryService(InventoryDbContext db, ICatalogLookup catal
             });
     }
 
-    public Task<OperationDto> ReleaseReservationAsync(Guid id, ReservationAction request, Guid actor)
+    public Task<OperationDto> ReleaseReservationAsync(Guid id, ReservationAction request, Guid actor) =>
+        ReleaseCoreAsync(id, request, actor, null);
+
+    public Task<OperationDto> ReleaseForProductionAsync(Guid id, ReservationAction request, Guid actor, string sourceReference) =>
+        ReleaseCoreAsync(id, request, actor, sourceReference);
+
+    private Task<OperationDto> ReleaseCoreAsync(Guid id, ReservationAction request, Guid actor, string? expectedSource)
     {
         var key = InventoryRules.Key(request.IdempotencyKey);
         if (request.Quantity is not null) throw InventoryRules.Invalid("quantity", "Release always applies to the full remaining quantity; omit quantity.");
@@ -150,6 +181,7 @@ public sealed class InventoryService(InventoryDbContext db, ICatalogLookup catal
         {
             var reservation = await db.Reservations.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id)
                 ?? throw new InventoryException(404, "Reservation not found.");
+            RequireReservationOwner(reservation, expectedSource);
             await LockBalancesAsync([(reservation.ItemId, reservation.WarehouseId)]);
             reservation = await db.Reservations.FirstAsync(x => x.Id == id);
             if (reservation.Status != ReservationStatus.Active) throw InventoryRules.Conflict("Only an active reservation can be released.");
@@ -165,7 +197,13 @@ public sealed class InventoryService(InventoryDbContext db, ICatalogLookup catal
         });
     }
 
-    public Task<OperationDto> ConsumeReservationAsync(Guid id, ReservationAction request, Guid actor)
+    public Task<OperationDto> ConsumeReservationAsync(Guid id, ReservationAction request, Guid actor) =>
+        ConsumeCoreAsync(id, request, actor, null);
+
+    public Task<OperationDto> ConsumeForProductionAsync(Guid id, ReservationAction request, Guid actor, string sourceReference) =>
+        ConsumeCoreAsync(id, request, actor, sourceReference);
+
+    private Task<OperationDto> ConsumeCoreAsync(Guid id, ReservationAction request, Guid actor, string? expectedSource)
     {
         var key = InventoryRules.Key(request.IdempotencyKey);
         var amount = InventoryRules.Positive(request.Quantity);
@@ -174,6 +212,7 @@ public sealed class InventoryService(InventoryDbContext db, ICatalogLookup catal
         {
             var reservation = await db.Reservations.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id)
                 ?? throw new InventoryException(404, "Reservation not found.");
+            RequireReservationOwner(reservation, expectedSource);
             await LockBalancesAsync([(reservation.ItemId, reservation.WarehouseId)]);
             reservation = await db.Reservations.FirstAsync(x => x.Id == id);
             if (reservation.Status != ReservationStatus.Active || amount > reservation.Remaining)
@@ -191,6 +230,14 @@ public sealed class InventoryService(InventoryDbContext db, ICatalogLookup catal
         });
     }
 
+    private static void RequireReservationOwner(StockReservation reservation, string? expectedSource)
+    {
+        if (expectedSource is null && reservation.SourceReference?.StartsWith("WO:", StringComparison.Ordinal) == true)
+            throw InventoryRules.Conflict("Production order reservations are managed by their order.");
+        if (expectedSource is not null && reservation.SourceReference != expectedSource)
+            throw InventoryRules.Conflict("Reservation does not belong to this production order.");
+    }
+
     public Task<OperationDto> ReverseAsync(Guid targetId, ReversalWrite request, Guid actor)
     {
         var key = InventoryRules.Key(request.IdempotencyKey);
@@ -199,6 +246,8 @@ public sealed class InventoryService(InventoryDbContext db, ICatalogLookup catal
         {
             var target = await db.Operations.AsNoTracking().Include(x => x.Entries).FirstOrDefaultAsync(x => x.Id == targetId)
                 ?? throw new InventoryException(404, "Operation not found.");
+            if (target.Entries.Any(x => x.SourceReference?.StartsWith("WO:", StringComparison.Ordinal) == true))
+                throw InventoryRules.Conflict("Production order stock movements are managed by their order.");
             if (target.Kind is "Reversal" or "Reserve" or "ReleaseReservation")
                 throw InventoryRules.Conflict("This operation has no reversible stock movement.");
             await LockBalancesAsync(target.Entries.Select(x => (x.ItemId, x.WarehouseId)));
@@ -239,7 +288,8 @@ public sealed class InventoryService(InventoryDbContext db, ICatalogLookup catal
         Func<InventoryOperation, Task<OperationDto>> execute)
     {
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { kind, payload, actor }, JsonOptions))));
-        await using var transaction = await db.Database.BeginTransactionAsync();
+        var ownsTransaction = db.Database.CurrentTransaction is null;
+        await using var transaction = ownsTransaction ? await db.Database.BeginTransactionAsync() : null;
         await LockAsync($"inventory:idempotency:{key}");
         var previous = await db.Operations.AsNoTracking().FirstOrDefaultAsync(x => x.IdempotencyKey == key);
         if (previous is not null)
@@ -257,7 +307,7 @@ public sealed class InventoryService(InventoryDbContext db, ICatalogLookup catal
         { throw InventoryRules.Conflict("Idempotency key or reversal was already used."); }
         catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.CheckViolation or PostgresErrorCodes.ForeignKeyViolation })
         { throw InventoryRules.Conflict("Inventory constraint or referenced record changed."); }
-        await transaction.CommitAsync();
+        if (transaction is not null) await transaction.CommitAsync();
         return result;
     }
 

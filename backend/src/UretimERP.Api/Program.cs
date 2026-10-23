@@ -8,6 +8,7 @@ using UretimERP.Modules.Identity;
 using UretimERP.Modules.Catalog;
 using UretimERP.Modules.Manufacturing;
 using UretimERP.Modules.Inventory;
+using UretimERP.Modules.ProductionOrders;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("Postgres")
@@ -17,6 +18,7 @@ builder.Services.AddDbContext<IdentityDbContext>(options => options.UseNpgsql(co
 builder.Services.AddCatalogModule(connectionString);
 builder.Services.AddBomModule(connectionString);
 builder.Services.AddInventoryModule(connectionString);
+builder.Services.AddProductionOrderModule(connectionString);
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddIdentity<AppUser, IdentityRole<Guid>>(options =>
 {
@@ -95,6 +97,7 @@ app.MapGet("/api/admin/access-check", () => Results.Ok(new { access = "granted" 
 app.MapCatalogModule();
 app.MapBomModule();
 app.MapInventoryModule();
+app.MapProductionOrderModule();
 
 await IdentitySetup.InitializeAsync(app.Services, app.Environment, app.Configuration);
 if (app.Environment.IsDevelopment())
@@ -103,6 +106,7 @@ if (app.Environment.IsDevelopment())
     await scope.ServiceProvider.GetRequiredService<CatalogDbContext>().Database.MigrateAsync();
     await scope.ServiceProvider.GetRequiredService<BomDbContext>().Database.MigrateAsync();
     await scope.ServiceProvider.GetRequiredService<InventoryDbContext>().Database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<ProductionOrderDbContext>().Database.MigrateAsync();
 }
 app.Run();
 

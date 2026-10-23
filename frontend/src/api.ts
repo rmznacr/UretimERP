@@ -125,3 +125,32 @@ export async function inventoryPost(path: string, payload: object): Promise<Inve
   if (!response.ok) throw new Error(await readError(response))
   return response.json() as Promise<InventoryOperation>
 }
+
+export type ProductionStatus = 'Draft' | 'Released' | 'InProgress' | 'Completed' | 'Cancelled'
+export type ProductionOrder = { id: string; number: string; productId: string; productSku: string; productUnitCode: string;
+  bomId: string; bomCode: string; bomVersion: number; bomBaseQuantity: string; plannedQuantity: string;
+  producedQuantity: string; remainingQuantity: string; sourceWarehouseId: string; sourceWarehouseCode: string;
+  targetWarehouseId: string; targetWarehouseCode: string; plannedStartUtc: string | null; plannedEndUtc: string | null;
+  actualStartUtc: string | null; actualEndUtc: string | null; status: ProductionStatus; description: string | null;
+  materials: { position: number; itemId: string; sku: string; unitCode: string; quantityPerBom: string }[];
+  requirements: { itemId: string; sku: string; unitCode: string; requiredQuantity: string; availableQuantity: string; sufficient: boolean; reservationId: string | null }[];
+  events: { id: string; kind: string; occurredAtUtc: string; outputQuantity: string | null; inventoryOperationIds: string[] }[] }
+
+export async function productionList(query: URLSearchParams): Promise<PageResult<ProductionOrder>> {
+  const response = await fetch(`/api/production-orders/?${query}`, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<PageResult<ProductionOrder>>
+}
+
+export async function productionGet(id: string): Promise<ProductionOrder> {
+  const response = await fetch(`/api/production-orders/${encodeURIComponent(id)}`, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<ProductionOrder>
+}
+
+export async function productionPost(path: string, payload: object): Promise<ProductionOrder> {
+  const response = await fetch(`/api/production-orders${path}`, { method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': await csrfToken() }, body: JSON.stringify(payload) })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<ProductionOrder>
+}

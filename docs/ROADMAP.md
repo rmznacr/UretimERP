@@ -9,7 +9,7 @@ Bu liste takvim taahhüdü değildir. Milestone yalnızca çalışan, test edilm
 | M2 | Done (real PostgreSQL verification passed) | Ürün, birim, depo ve tedarikçi kayıtları | Yetkili oluşturma/listeleme/görüntüleme/güncelleme, veritabanı migration, doğrulama testleri |
 | M3 | Done (real PostgreSQL verification passed) | BOM tasarımcısı, sürüm yaşam döngüsü ve çok seviyeli hesaplama | Released revizyon değişmez, döngü ve eşzamanlı release testleri geçer |
 | M4 | Done (real PostgreSQL verification passed) | Stok hareketleri, depo transferi, rezervasyon | Eşzamanlı isteklerde negatife düşmeyen stok; tekrar deneme güvenliği |
-| M5 | Planned | Üretim emri, malzeme sarfı, mamul teslim | Tam transaction, durum geçişi, iptal/ters kayıt testleri |
+| M5 | Done (real PostgreSQL and browser verification passed) | Üretim emri, malzeme sarfı, mamul teslim | Tam transaction, durum geçişi, sıfır çıktıda iptal ve rollback testleri |
 | M6 | Planned | Satış ve satın alma süreçleri | Sipariş→eksik malzeme→satın alma→mal kabulü akışı |
 | M7 | Planned | MRP planlama | Sipariş ihtiyacından stok açığı ve satın alma/üretim önerileri |
 | M8 | Planned | Raporlar, audit, izleme, güvenlik ve demo release | Senaryo E2E, yük testi, risk raporu, GitHub release |
@@ -82,6 +82,23 @@ M2 doğrulama notu: `20261022165938_InitialCatalog` migration'ı test veritaban�
 - [x] Gerçek tarayıcıda izole DB üzerinde stok girişi (+2), rezervasyon (3) ve çıkış (-4) doğrulandı; son Available 6
 
 M4 doğrulama notu: Gerçek PostgreSQL 17.11, Docker gerektirmeyen geçici yerel sunucuda `127.0.0.1:55432` üzerinde çalıştı. Yalnızca yeni `uretimerp_m4_test` veritabanına migration ve sentetik test verileri yazıldı. 19 birim ve 7 gerçek PostgreSQL entegrasyon testi geçti, skip 0. Frontend lint/build ve 10 component testi geçti. Migration geçmişinde `20261023094506_InitialInventory` var, EF model farkı yok; ledger/bakiye mutabakat sorgusu 0 sapma buldu. İlk entegrasyon koşusunda rezervasyon olayının EF tarafından update izlenmesi hatası ve ilk frontend koşusunda miktar deseni hatası bulundu; ikisi düzeltilip tüm testler tekrar geçti. Gerçek tarayıcı ekran görüntüsü [m4-browser-verification.png](m4-browser-verification.png) dosyasında. Docker Desktop/Engine bu makinede yok; Compose testi yapılmadı.
+
+## M5 checklist (2026-10-23)
+
+- [x] M4 değişiklikleri sır ve Git denetiminden sonra `b1b033ce35c955b3fb36956e39cb6c821bc587c1` commit'ine alındı
+- [x] Ayrı Production Orders modülü, `production` şeması ve `20261023100919_InitialProductionOrders` migration'ı eklendi
+- [x] Released BOM'un doğrudan satırları değişmez snapshot olarak saklandı; versiyon değişikliği eski emri etkilemiyor
+- [x] Draft/Released/InProgress/Completed/Cancelled geçişleri, kısmi çıktı ve sıfır çıktıda güvenli iptal uygulandı
+- [x] Release rezervasyonu, bileşen tüketimi, mamul girişi ve emir güncellemesi aynı PostgreSQL transaction'ına alındı
+- [x] İdempotency anahtarı, emir kilidi, sıralı stok kilidi ve başka emrin rezervasyonunu kullanma engeli doğrulandı
+- [x] Admin+CSRF yazma, Viewer okuma, sunucu tarafı ürün/BOM arama ve sayfalama React ekranında uygulandı
+- [x] Gerçek PostgreSQL 17.11 üzerinde izole `uretimerp_m5_test` veritabanında 22 birim ve 9 entegrasyon testi geçti; skip 0
+- [x] Frontend lint/build ve 12 component testi geçti
+- [x] Tarayıcıda sentetik `WO-BROWSER-M5-001` Draft → Released → InProgress → Completed, malzeme rezervasyonu ve 1 mamul girişi doğrulandı
+- [x] README, domain modeli, mimari, test stratejisi ve ADR-0008 güncellendi
+- [x] Geliştirme veritabanı değiştirilmedi; sırlar repo içine yazılmadı
+
+M5 doğrulama notu: Production Orders migration'ı izole test veritabanının EF geçmişinde mevcut; `has-pending-model-changes` model farkı bulmadı. PostgreSQL testleri yetersiz stokta atomik rezervasyon reddini, hedef depo hatasında tüm tüketim/girişin rollback'ini, eşzamanlı çıktı çakışmasını, tekrar denemede tek kayıt kalmasını, tam üretim ledger–bakiye mutabakatını ve sıfır çıktıda rezervasyon serbest bırakmayı içerir. Tarayıcı kanıtı [m5-browser-verification.png](m5-browser-verification.png) dosyasındadır. M5'te kısmi çıktıdan sonra iptal ve erken kapatma bilinçli kapsam sınırıdır. Docker Desktop/Engine yoktur; testler yerel gerçek PostgreSQL 17.11 sunucusunda çalışmıştır.
 
 M3 doğrulama notu: `20261023091401_InitialBom` ve `20261023092212_CatalogBomIntegrity` migration'ları izole test DB'sine uygulandı; EF model farkı yok. İlk migration koşusu FK parametre sırası nedeniyle, ilk BOM entegrasyon koşusu Draft satırlarının benzersiz pozisyon çakışması nedeniyle başarısız oldu; ikisi de düzeltildi, son tam test koşusu geçti. Tarayıcıda sentetik Admin ile ürün oluşturma/düzenleme ve iki tedarikçi bağlantısı, Viewer ile salt okunur erişim; ayrıca Archived alt sürümüne bağlı Released BOM'un 2 birim üretim için 14 kg toplam ihtiyacı görüldü. Docker bu makinede yok; testler gerçek yerel PostgreSQL 17.11 üzerinde yapıldı.
 

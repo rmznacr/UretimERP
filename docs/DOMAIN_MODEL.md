@@ -9,7 +9,8 @@
 - **Bom**: Üretilen aktif FinishedProduct/SemiFinished ürün, reçete kodu, versiyon, baz miktar/birim, Draft/Released/Archived durum, varsayılanlık, revision token ve UTC zamanları.
 - **BomLine**: Bileşen ürün, pozisyon, baz miktar başına pozitif tüketim ve bileşenin temel birimi; yarı mamul için belirli Released alt BOM ID'si isteğe bağlıdır.
 - **SalesOrder**: Sipariş sahibi, sipariş satırları ve durum.
-- **WorkOrder**: Ürün, üretim hedefi, seçilen BOM revizyonu, durum ve rezervasyon bağlantısı.
+- **ProductionOrder**: benzersiz iş emri numarası, üretilen ürün, sabit BOM ID/versiyon/baz miktar, hedef/üretilen/kalan miktar, kaynak/hedef depo, planlanan ve gerçekleşen UTC zamanlar, durum, açıklama ve oluşturan kullanıcı.
+- **ProductionMaterial / ProductionReservation / ProductionEvent**: doğrudan BOM satırlarının değişmez miktar/birim snapshot'ı, emre ait Inventory rezervasyon bağı ve eklemeli durum/çıktı/idempotency geçmişi.
 - **InventoryOperation**: benzersiz idempotency anahtarı, istek özeti, aktör, UTC zaman ve işlem sonucu; transferin iki ayağını ve karşı hareketi gruplar.
 - **StockEntry**: ürün, depo, temel birim, imzalı miktar, aktör/zaman/gerekçe/kaynak referansı; eklemeli fiziksel stok hareket defteri.
 - **StockBalance**: ürün+depo başına transaction içinde güncellenen OnHand/Reserved projeksiyonu; Available hesaplanır.
@@ -41,6 +42,10 @@
 20. Her fiziksel hareket eklemelidir; `Entries`, `ReservationEvents` ve `Operations` kayıtlarında PostgreSQL update/delete tetikleyicisi engeli vardır. Karşı hareket orijinal girişe ve operasyona referans verir.
 21. İki eşzamanlı istekte idempotency ve sıralı ürün+depo advisory lock altında bakiye okunur; `OnHand >= Reserved >= 0` transaction ve DB constraint ile korunur.
 22. Rezervasyon yaratma/serbest bırakma yalnız Reserved değerini, tüketim OnHand ve Reserved değerlerini eşit miktarda düşürür. Tüketim karşı hareketi rezervasyonu geri açar.
+23. M5 emri yalnız uygun Released BOM ile açılır. Doğrudan satır snapshot'ı, BOM'un sonraki revizyonlarından etkilenmez; yarı mamul bağımsız stok kalemidir.
+24. Release tüm bileşenleri tek PostgreSQL transaction'ında rezerve eder. Çıktı kaydı kendi rezervasyonlarını tüketir, mamulü hedef depoya alır ve emri aynı transaction'da günceller. Başarısızlık tüm etkileri geri alır.
+25. Kısmi sonuçların bileşen tüketimi, altı ondalıkta yuvarlanmış kümülatif ihtiyaç farkıdır. Toplam üretim planı aşamaz; tekrar gönderilen idempotent işlem ikinci kez stok değiştirmez.
+26. Üretim başlamadan veya sıfır çıktı varken iptal kalan rezervasyonu serbest bırakır. Kısmi çıktı sonrası iptal ve erken kapanış M5 kapsamında yasaktır.
 
 ## Durum akışları (başlangıç tasarımı)
 ```mermaid
@@ -51,12 +56,13 @@ stateDiagram-v2
     Released --> InProgress: Start
     Released --> Cancelled: Cancel (no consumption)
     InProgress --> Completed: Finish
-    InProgress --> Cancelled: Reverse & cancel
+    InProgress --> InProgress: Partial output
+    InProgress --> Cancelled: Cancel only when output = 0
     Completed --> [*]
     Cancelled --> [*]
 ```
 
 ## İyileştirmeye açık kararlar
-- Kısmi üretim ve fire kayıtlarının modeli M5'te testlerle tasarlanacak.
+- M5 kısmi üretim kaydını destekler; fire, alternatif malzeme ve kısmi çıktıdan sonra iptal/erken kapatma sonraki karar gerektirir.
 - M4'te atomik güncellenen `Balances` projeksiyonu kullanılır; ledger ana doğruluk kaynağıdır. Mutabakat sorgusu ADR-0007'dedir.
 - V1 tek bir baz stok birimini kullanır; tam birim dönüşümü için ayrıca ADR gerekir.

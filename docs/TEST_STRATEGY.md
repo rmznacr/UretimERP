@@ -14,7 +14,7 @@
 - Released BOM'a satır ekleme veya miktar değiştirme reddedilir.
 - Yanlış roldeki kullanıcı stok fişi onaylayamaz.
 - Üretim sarfı kaydedilirken veritabanı hatası meydana gelirse işlemin kısmi etkisi kalmaz.
-- Malzeme tüketimi sonrası iptal, tutarlı ters kayıt oluşturur.
+- M5'te sıfır çıktıdan sonra iptal rezervasyonları serbest bırakır; kısmi üretim sonrası iptal reddedilir.
 - Negatif/0/taşan sayılar ve SKU kopyaları reddedilir.
 
 ## Kanıt beklentisi
@@ -54,3 +54,9 @@ npm --prefix frontend run test
 - Birim testleri miktar hassasiyeti, idempotency anahtarı ve ayrılmış stokun korunmasını kapsar.
 - Gerçek PostgreSQL entegrasyon testleri giriş/çıkış, yetersiz stok, rezervasyon yaratma/serbest bırakma/tüketme, ters kayıt, transfer rollback, iki eşzamanlı çıkışın yalnız birinin başarılı olması, aynı anahtarın tekrarında tek kayıt, farklı payload conflict, ledger-bakiye tutarlılığı, DB append-only trigger'ı ve Admin/Viewer/CSRF davranışını kapsar.
 - Frontend testleri Viewer salt okunur bakiye ve Admin CSRF'li giriş ekranını kapsar. Tarayıcıda izole test DB üzerinde gerçek giriş, rezervasyon ve çıkış ayrıca doğrulanır.
+
+## M5 Production Orders doğrulaması
+
+- Birim testleri iş emri numarası, pozitif miktar ve altı ondalık kümülatif BOM ölçekleme kurallarını kapsar.
+- İzole gerçek PostgreSQL testleri Released BOM şartını, BOM snapshot'ını, yetersiz stokta tüm rezervasyonların rollback'ini, tekrar release/output isteklerini, sıralı kısmi üretimi, eşzamanlı sonuç çakışmasını, stok ledger/bakiye mutabakatını, hedef depo hatasında atomik rollback'i, iptal ve Admin/Viewer/CSRF davranışını kapsar.
+- Frontend testleri Viewer okuma ve Admin CSRF/idempotent tekrar deneme akışını kapsar. Tarayıcı doğrulaması, component testinden ayrı raporlanır.
