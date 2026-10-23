@@ -1,6 +1,6 @@
 # UretimERP — Manufacturing Resource Planning
 
-**Status: Milestone M8 locally verified; GitHub Actions execution pending a remote.** The ASP.NET Core 10 API, React/TypeScript web client, PostgreSQL Identity, Catalog, Manufacturing, Inventory, Production Orders, Procurement, Sales and Planning schemas, and CI are implemented.
+**Status: Milestone M8 verified locally and in GitHub Actions.** The ASP.NET Core 10 API, React/TypeScript web client, PostgreSQL Identity, Catalog, Manufacturing, Inventory, Production Orders, Procurement, Sales and Planning schemas, and CI are implemented.
 
 This portfolio project follows a small furniture factory from customer order through materials, production and delivery. The architecture is a modular monolith: one API, one PostgreSQL database and a separate web client. M1 established login and role enforcement; M2 added master data; M3 added versioned Bills of Materials; M4 added the stock ledger; M5 added production orders; M6 added purchase receipts and sales shipments; M7 calculates daily material needs and traceable proposals.
 
@@ -44,7 +44,7 @@ These captures are from browser sessions with synthetic test accounts and data; 
 
 The stock ledger is append-only and its balances and reservations are updated in the same PostgreSQL transaction. Ordered locks and idempotency keys protect concurrent writes and retries. Released BOMs cannot be edited; production orders retain a BOM snapshot. MRP stores its source hash, dated buckets and recommendations without creating purchase or production orders. Reporting separates currency and unit totals and escapes spreadsheet formulas in CSV. See the [architecture](docs/ARCHITECTURE.md), [domain model](docs/DOMAIN_MODEL.md), [reporting ADR](docs/decisions/0011-m8-reporting-read-model.md), [security review](docs/M8_SECURITY_REVIEW.md) and [performance report](docs/M8_PERFORMANCE.md).
 
-This is a single-company demonstration, without accounting, returns, unit conversion or capacity scheduling. Production needs an operator-managed HTTPS origin, secret management, backups and deployment monitoring. Future work could add explicit returns, approved unit conversions and capacity-aware planning after separate domain decisions. No hosted release is published, and GitHub Actions remains unverified until a remote repository runs it.
+This is a single-company demonstration, without accounting, returns, unit conversion or capacity scheduling. Production needs an operator-managed HTTPS origin, secret management, backups and deployment monitoring. Future work could add explicit returns, approved unit conversions and capacity-aware planning after separate domain decisions. No application hosting, release or version tag has been published.
 
 ## Requirements
 
@@ -205,7 +205,7 @@ Structured request logs contain correlation ID, normalized route, status and dur
 
 ## Release preparation (M8C)
 
-The [CI workflow](.github/workflows/ci.yml) defines PR and `main` checks for .NET restore/build/tests against a PostgreSQL 17 service, NuGet and npm audits, frontend install/lint/build/component tests, and documentation checks. It is committed locally; no GitHub remote is configured, so no hosted Actions run has been verified. The local PostgreSQL end-to-end test creates raw and finished products, supplier and customer, releases a BOM, receives a purchase, reserves and completes production, allocates and ships a sale, plans a new demand, and checks dashboard/report aggregates plus ledger-to-balance reconciliation. Against a separate isolated database populated by the same test flow, the browser confirmed login, dashboard totals (2 sales orders, 1 purchase, 1 receipt, 1 shipment, 2 completed units) and both MRP recommendation rows. The complete business chain was exercised through HTTP integration tests; browser verification covered the final UI state. No `v1.0.0` tag is proposed until the hosted CI gate is observed.
+The [CI workflow](.github/workflows/ci.yml) defines PR and `main` checks for .NET restore/build/tests against a PostgreSQL 17 service, NuGet and npm audits, frontend install/lint/build/component tests, and documentation checks. The [first published `main` run](https://github.com/rmznacr/UretimERP/actions/runs/40025304977) passed all three jobs: 35 unit and 20 PostgreSQL integration tests (0 skipped), 21 frontend component tests, and 4 documentation fixture tests. The local PostgreSQL end-to-end test creates raw and finished products, supplier and customer, releases a BOM, receives a purchase, reserves and completes production, allocates and ships a sale, plans a new demand, and checks dashboard/report aggregates plus ledger-to-balance reconciliation. Against a separate isolated database populated by the same test flow, the browser confirmed login, dashboard totals (2 sales orders, 1 purchase, 1 receipt, 1 shipment, 2 completed units) and both MRP recommendation rows. The complete business chain was exercised through HTTP integration tests; browser verification covered the final UI state. No application release or `v1.0.0` tag has been created.
 
 ## Repository layout
 
